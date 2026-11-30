@@ -1,0 +1,186 @@
+// Shops and pieces: the feed buyers see, a seller's own shop, and adding or changing pieces.
+// Piece numbers shown in the app are 100000 + the row number, so they never clash with sample pieces.
+
+const ID_BASE = 100000;
+const CATS = ['dress', 'top', 'bottom', 'outer', 'knit', 'skirt', 'shorts', 'shoes', 'bag', 'acc', 'pillow', 'home', 'vase', 'other'];
+const CITIES = ['Nairobi', 'Mombasa', 'Kisumu', 'Nakuru', 'Eldoret', 'Thika', 'Nyeri', 'Machakos', 'Meru', 'Kakamega', 'Kitale', 'Malindi', 'Naivasha', 'Kericho', 'Other'];
+const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+const STATUSES = ['live', 'hold', 'sold', 'removed'];
+
+const str = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
+const parse = (t, d) => { try { return JSON.parse(t); } catch { return d; } };
+
+function cleanHandle(h) {
+  h = str(h, 40).replace(/^@+/, '').toLowerCase();
+  return /^[a-z0-9._]{2,30}$/.test(h) ? h : '';
+}
+function ownPhoto(u, url) {
+  return typeof url === 'string' && url.startsWith('/photos/' + u.id + '/') && url.length < 200 && !url.includes('..');
+}
+function prefixFor(handle) {
+  const letters = handle.replace(/[^a-z]/g, '').toUpperCase();
+  return (letters.slice(0, 2) || 'KB').padEnd(2, 'X');
+}
+
+function shopOut(row) {
+  const d = parse(row.data, {});
+  return {
+    key: row.handle,
+    handle: '@' + row.handle,
+    name: row.name || '',
+    city: row.city || 'Nairobi',
+    area: row.area || '',
+    logo: row.logo || '',
+    code: prefixFor(row.handle),
+    since: new Date(row.created_at).getFullYear(),
+    days: Array.isArray(d.days) ? d.days : null,
+    cutoff: d.cutoff || '',
+    showArea: d.showArea !== false,
+    location: d.location || '',
+    wa: d.wa || '',
+  };
+}
+function itemOut(row) {
+  const d = parse(row.data, {});
+  const photos = parse(row.photos, []);
+  return {
+    id: ID_BASE + row.rid,
+    rid: row.rid,
+    shop: row.handle,
+    code: row.code,
+    name: row.name,
+    price: row.price,
+    cat: d.cat || 'other',
+    sub: d.sub || '',
+    size: d.size == null ? null : d.size,
+    cond: d.cond || '',
+    tone: d.tone || '#D8CDBE',
+    photos,
+    status: row.status,
+    created: row.created_at,
+  };
+}
+
+async function myShop(env, u) {
+  return env.DB.prepare('SELECT * FROM shops WHERE owner_id = ?').bind(u.id).first();
+}
+
+export async function shopRoutes(request, env, url, { currentUser, json }) {
+  const p = url.pathname;
+  const m = request.method;
+
+  // Everything buyers can see: live and on-hold pieces, plus pieces sold in the last 3 days.
+  if (p === '/api/feed' && m === 'GET') {
+    const since = Date.now() - 3 * 864e5;
+    const rows = await env.DB.prepare(
+      `SELECT i.rowid AS rid, i.*, s.handle FROM items i JOIN shops s ON s.id = i.shop_id
+       WHERE i.status IN ('live','hold') OR (i.status = 'sold' AND COALESCE(i.updated_at, i.created_at) > ?)
+       ORDER BY i.created_at DESC LIMIT 1000`
+    ).bind(since).all();
+    const shopRows = await env.DB.prepare('SELECT * FROM shops').all();
+    return json({ items: rows.results.map(itemOut), shops: shopRows.results.map(shopOut) });
+  }
+
+  if (p === '/api/myshop' && m === 'GET') {
+    const u = await currentUser(request, env);
+    if (!u) return json({ error: 'Sign in first.' }, 401);
+    const shop = await myShop(env, u);
+    if (!shop) return json({ shop: null, items: [] });
+    const rows = await env.DB.prepare(
+      `SELECT i.rowid AS rid, i.*, ? AS handle FROM items i WHERE i.shop_id = ? AND i.status != 'removed' ORDER BY i.created_at DESC`
+    ).bind(shop.handle, shop.id).all();
+    return json({ shop: shopOut(shop), items: rows.results.map(itemOut) });
+  }
+
+  // Open a shop, or change its details.
+  if (p === '/api/myshop' && m === 'POST') {
+    const u = await currentUser(request, env);
+    if (!u) return json({ error: 'Sign in first.' }, 401);
+    const b = await request.json().catch(() => ({}));
+    const existing = await myShop(env, u);
+    const handle = b.handle !== undefined ? cleanHandle(b.handle) : (existing && existing.handle);
+    if (!handle) return json({ error: 'Use your Instagram handle: letters, numbers, dots or underscores.' }, 400);
+    const taken = await env.DB.prepare('SELECT id FROM shops WHERE handle = ?').bind(handle).first();
+    if (taken && (!existing || taken.id !== existing.id)) return json({ error: '@' + handle + ' is already on Kabati. If it’s yours, contact us.' }, 409);
+    const city = CITIES.includes(b.city) ? b.city : (existing ? existing.city : 'Nairobi');
+    const name = b.name !== undefined ? str(b.name, 60) : (existing ? existing.name : '');
+    const area = b.area !== undefined ? str(b.area, 60) : (existing ? existing.area : '');
+    let logo = existing ? existing.logo : '';
+    if (b.logo === '') logo = '';
+    else if (b.logo !== undefined) { if (!ownPhoto(u, b.logo)) return json({ error: 'Upload the logo again.' }, 400); logo = b.logo; }
+    const old = existing ? parse(existing.data, {}) : {};
+    const data = {
+      days: Array.isArray(b.days) ? b.days.filter(d => DAYS.includes(d)) : old.days || ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'],
+      cutoff: b.cutoff !== undefined ? str(b.cutoff, 12) : old.cutoff || '',
+      showArea: b.showArea !== undefined ? !!b.showArea : old.showArea !== false,
+      location: b.location !== undefined ? str(b.location, 160) : old.location || '',
+      wa: b.wa !== undefined ? str(b.wa, 20).replace(/[^0-9+ ]/g, '') : old.wa || '',
+    };
+    if (existing) {
+      await env.DB.prepare('UPDATE shops SET handle = ?, name = ?, city = ?, area = ?, logo = ?, data = ? WHERE id = ?')
+        .bind(handle, name, city, area, logo, JSON.stringify(data), existing.id).run();
+    } else {
+      const id = 's_' + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+      await env.DB.prepare('INSERT INTO shops (id, owner_id, handle, name, city, area, logo, created_at, data, next_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)')
+        .bind(id, u.id, handle, name, city, area, logo, Date.now(), JSON.stringify(data)).run();
+    }
+    return json({ shop: shopOut(await myShop(env, u)) });
+  }
+
+  // Add a piece to my shop.
+  if (p === '/api/items' && m === 'POST') {
+    const u = await currentUser(request, env);
+    if (!u) return json({ error: 'Sign in first.' }, 401);
+    const shop = await myShop(env, u);
+    if (!shop) return json({ error: 'Open your shop first.' }, 400);
+    const b = await request.json().catch(() => ({}));
+    const name = str(b.name, 80);
+    const price = Math.round(Number(b.price));
+    const cat = CATS.includes(b.cat) ? b.cat : '';
+    const photos = Array.isArray(b.photos) ? b.photos.filter(x => ownPhoto(u, x)).slice(0, 10) : [];
+    if (!name) return json({ error: 'Give the piece a name.' }, 400);
+    if (!(price > 0 && price <= 1000000)) return json({ error: 'Add a price in shillings.' }, 400);
+    if (!cat) return json({ error: 'Choose what kind of piece it is.' }, 400);
+    if (!str(b.cond, 60)) return json({ error: 'Choose the condition.' }, 400);
+    const size = b.size == null || b.size === '' ? null : (typeof b.size === 'number' ? b.size : str(b.size, 20));
+    const data = { cat, sub: str(b.sub, 30), size, cond: str(b.cond, 60), tone: /^#[0-9a-fA-F]{6}$/.test(b.tone || '') ? b.tone : '#D8CDBE' };
+    const n = shop.next_code || 1;
+    const code = prefixFor(shop.handle) + String(n).padStart(3, '0');
+    const now = Date.now();
+    const id = 'i_' + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+    await env.DB.batch([
+      env.DB.prepare('UPDATE shops SET next_code = next_code + 1 WHERE id = ?').bind(shop.id),
+      env.DB.prepare('INSERT INTO items (id, shop_id, code, name, price, data, photos, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(id, shop.id, code, name, price, JSON.stringify(data), JSON.stringify(photos), 'live', now, now),
+    ]);
+    const row = await env.DB.prepare('SELECT rowid AS rid, *, ? AS handle FROM items WHERE id = ?').bind(shop.handle, id).first();
+    return json({ item: itemOut(row) });
+  }
+
+  // Change one of my pieces: price, name, condition, size, photos or status (live / hold / sold / removed).
+  const mItem = p.match(/^\/api\/items\/(\d+)$/);
+  if (mItem && m === 'PATCH') {
+    const u = await currentUser(request, env);
+    if (!u) return json({ error: 'Sign in first.' }, 401);
+    const shop = await myShop(env, u);
+    const rid = Number(mItem[1]) - ID_BASE;
+    const row = shop && await env.DB.prepare('SELECT rowid AS rid, * FROM items WHERE rowid = ? AND shop_id = ?').bind(rid, shop.id).first();
+    if (!row) return json({ error: 'That piece isn’t in your shop.' }, 404);
+    const b = await request.json().catch(() => ({}));
+    const d = parse(row.data, {});
+    let { name, price, status } = row;
+    let photos = parse(row.photos, []);
+    if (b.name !== undefined) { name = str(b.name, 80) || name; }
+    if (b.price !== undefined) { const v = Math.round(Number(b.price)); if (v > 0 && v <= 1000000) price = v; }
+    if (b.status !== undefined) { if (!STATUSES.includes(b.status)) return json({ error: 'Unknown status.' }, 400); status = b.status; }
+    if (b.cond !== undefined && str(b.cond, 60)) d.cond = str(b.cond, 60);
+    if (b.size !== undefined) d.size = b.size === '' || b.size == null ? null : (typeof b.size === 'number' ? b.size : str(b.size, 20));
+    if (Array.isArray(b.photos)) photos = b.photos.filter(x => ownPhoto(u, x)).slice(0, 10);
+    await env.DB.prepare('UPDATE items SET name = ?, price = ?, status = ?, data = ?, photos = ?, updated_at = ? WHERE rowid = ?')
+      .bind(name, price, status, JSON.stringify(d), JSON.stringify(photos), Date.now(), rid).run();
+    const out = await env.DB.prepare('SELECT rowid AS rid, *, ? AS handle FROM items WHERE rowid = ?').bind(shop.handle, rid).first();
+    return json({ item: itemOut(out) });
+  }
+
+  return null;
+}

@@ -2,7 +2,8 @@
 // It serves the app (public/), answers /api/... and serves photos from R2 at /photos/...
 // Data lives in D1 (binding DB). Photos live in R2 (binding PHOTOS).
 
-import { SCHEMA } from './schema.js';
+import { SCHEMA, ADD_COLUMNS } from './schema.js';
+import { shopRoutes } from './shops.js';
 
 const SESSION_DAYS = 90;
 const CODE_MINUTES = 10;
@@ -31,6 +32,10 @@ async function migrate(env) {
   if (migrated) return;
   const stmts = SCHEMA.split(';').map(s => s.trim()).filter(Boolean).map(s => env.DB.prepare(s));
   await env.DB.batch(stmts);
+  for (const sql of ADD_COLUMNS) {
+    try { await env.DB.prepare(sql).run(); }
+    catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }
+  }
   migrated = true;
 }
 
@@ -228,6 +233,9 @@ async function api(request, env, url) {
     await env.PHOTOS.put(key, request.body, { httpMetadata: { contentType: type } });
     return json({ url: '/photos/' + key });
   }
+
+  const shopRes = await shopRoutes(request, env, url, { currentUser, json });
+  if (shopRes) return shopRes;
 
   return json({ error: 'Not found' }, 404);
 }

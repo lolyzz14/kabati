@@ -46,4 +46,12 @@ CREATE TABLE IF NOT EXISTS items (
 );
 CREATE INDEX IF NOT EXISTS items_shop ON items(shop_id);
 CREATE INDEX IF NOT EXISTS items_status ON items(status, created_at);
+CREATE INDEX IF NOT EXISTS shops_owner ON shops(owner_id);
 `;
+
+// Columns added after the first release. Each runs once; "duplicate column" errors are ignored.
+export const ADD_COLUMNS = [
+  "ALTER TABLE shops ADD COLUMN data TEXT NOT NULL DEFAULT '{}'",
+  "ALTER TABLE shops ADD COLUMN next_code INTEGER NOT NULL DEFAULT 1",
+  "ALTER TABLE items ADD COLUMN updated_at INTEGER",
+];
