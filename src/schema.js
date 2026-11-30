@@ -47,6 +47,15 @@ CREATE TABLE IF NOT EXISTS items (
 CREATE INDEX IF NOT EXISTS items_shop ON items(shop_id);
 CREATE INDEX IF NOT EXISTS items_status ON items(status, created_at);
 CREATE INDEX IF NOT EXISTS shops_owner ON shops(owner_id);
+CREATE TABLE IF NOT EXISTS place_learn (
+  typed TEXT NOT NULL,
+  name TEXT NOT NULL,
+  ci INTEGER NOT NULL,
+  cons TEXT NOT NULL DEFAULT '',
+  n INTEGER NOT NULL DEFAULT 1,
+  last_at INTEGER NOT NULL,
+  PRIMARY KEY (typed, name, ci, cons)
+);
 `;
 
 // Columns added after the first release. Each runs once; "duplicate column" errors are ignored.

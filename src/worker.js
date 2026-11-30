@@ -121,6 +121,7 @@ async function api(request, env, url) {
     const u = await currentUser(request, env);
     return json({
       user: publicUser(u, env),
+      kabatiWa: String(env.KABATI_WA || '').replace(/[^0-9]/g, ''),
       signIn: { google: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET), email: !!(env.RESEND_API_KEY && env.EMAIL_FROM) || env.DEV_SHOW_CODES === '1' },
     });
   }
@@ -242,7 +243,7 @@ async function api(request, env, url) {
     return json({ url: '/photos/' + key });
   }
 
-  const shopRes = await shopRoutes(request, env, url, { currentUser, json });
+  const shopRes = await shopRoutes(request, env, url, { currentUser, json, isAdmin: u => !!u && adminEmails(env).includes(u.email) });
   if (shopRes) return shopRes;
 
   return json({ error: 'Not found' }, 404);

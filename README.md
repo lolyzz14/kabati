@@ -20,6 +20,9 @@ Never paste these into a chat. Type them only into Cloudflare.
 | `GOOGLE_CLIENT_ID` | Text | From Google Cloud → APIs & Services → Credentials → your OAuth client. |
 | `GOOGLE_CLIENT_SECRET` | Secret | From the same OAuth client. |
 | `RESEND_API_KEY` | Secret | Later, once Kabati has its own domain: turns on sign-in with an email code. |
+| `KABATI_WA` | Variable | Kabati's WhatsApp number (e.g. 254700000000). Turns on the "Confirm on WhatsApp" button for sellers. |
+| `WA_VERIFY_TOKEN` | Secret | Any long random text; the same text goes in Meta's webhook settings. |
+| `WA_APP_SECRET` | Secret | The Meta app's App Secret, so Kabati only trusts messages Meta signed. Webhook URL: `/api/wa/webhook`. |
 | `EMAIL_FROM` | Text | Later, with the key above, e.g. `Kabati <hello@yourdomain.com>`. |
 
 `ADMIN_EMAILS` is set in `wrangler.jsonc` (19kabati88@gmail.com). Only these emails see the Admin side.

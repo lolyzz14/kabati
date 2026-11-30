@@ -39,9 +39,12 @@ function prefixFor(handle) {
   return (letters.slice(0, 2) || 'KB').padEnd(2, 'X');
 }
 
-function shopOut(row) {
+function shopOut(row, mine) {
   const d = parse(row.data, {});
+  // The owner also sees their codes; buyers see Instagram only once it is confirmed.
+  const own = mine ? { igIn: d.ig || '', igCode: d.igCode || '', igState: d.igState || '', waCode: d.waOk ? '' : d.waCode || '' } : {};
   return {
+    ...own,
     key: row.handle,
     handle: '@' + row.handle,
     name: row.name || '',
@@ -58,7 +61,8 @@ function shopOut(row) {
     cons: d.cons || '',
     wa: d.wa || '',
     waCountry: d.waCountry || '',
-    ig: d.ig || '',
+    ig: d.igState === 'ok' ? d.ig || '' : '',
+    waOk: !!d.waOk,
     stall: !!d.stall,
     hours: d.hours || '',
     landmark: d.landmark || '',
@@ -89,7 +93,7 @@ async function myShop(env, u) {
   return env.DB.prepare('SELECT * FROM shops WHERE owner_id = ?').bind(u.id).first();
 }
 
-export async function shopRoutes(request, env, url, { currentUser, json }) {
+export async function shopRoutes(request, env, url, { currentUser, json, isAdmin }) {
   const p = url.pathname;
   const m = request.method;
 
@@ -102,7 +106,7 @@ export async function shopRoutes(request, env, url, { currentUser, json }) {
        ORDER BY i.created_at DESC LIMIT 1000`
     ).bind(since).all();
     const shopRows = await env.DB.prepare('SELECT * FROM shops').all();
-    return json({ items: rows.results.map(itemOut), shops: shopRows.results.map(shopOut) });
+    return json({ items: rows.results.map(itemOut), shops: shopRows.results.map(r => shopOut(r)) });
   }
 
   if (p === '/api/myshop' && m === 'GET') {
@@ -113,7 +117,7 @@ export async function shopRoutes(request, env, url, { currentUser, json }) {
     const rows = await env.DB.prepare(
       `SELECT i.rowid AS rid, i.*, ? AS handle FROM items i WHERE i.shop_id = ? AND i.status != 'removed' ORDER BY i.created_at DESC`
     ).bind(shop.handle, shop.id).all();
-    return json({ shop: shopOut(shop), items: rows.results.map(itemOut) });
+    return json({ shop: shopOut(shop, true), items: rows.results.map(itemOut) });
   }
 
   // Open a shop, or change its details.
@@ -130,16 +134,16 @@ export async function shopRoutes(request, env, url, { currentUser, json }) {
       ig = b.ig === '' ? '' : cleanHandle(b.ig);
       if (b.ig !== '' && !ig) return json({ error: 'That Instagram handle doesn’t look right. Use letters, numbers, dots or underscores.' }, 400);
       if (ig) {
-        const other = await env.DB.prepare("SELECT id FROM shops WHERE json_extract(data, '$.ig') = ? OR handle = ?").bind(ig, ig).first();
-        if (other && (!existing || other.id !== existing.id)) return json({ error: '@' + ig + ' is already on Kabati. If it’s yours, contact us.' }, 409);
+        const other = await env.DB.prepare("SELECT id FROM shops WHERE json_extract(data, '$.ig') = ? AND json_extract(data, '$.igState') = 'ok'").bind(ig).first();
+        if (other && (!existing || other.id !== existing.id)) return json({ error: '@' + ig + ' is already confirmed by another shop on Kabati. If it’s yours, contact us.' }, 409);
       }
     }
-    // The shop's Kabati link: kept once made. A new shop uses its Instagram handle, or its name if it has none.
+    // The shop's Kabati link: made from the shop's name once, then kept.
     let handle = existing && existing.handle;
     if (!handle) {
-      const base = ig || slugFrom(name);
+      const base = slugFrom(name);
       if (!base) return json({ error: 'Use at least 2 letters or numbers in your shop’s name.' }, 400);
-      handle = ig ? base : await freeHandle(env, base);
+      handle = await freeHandle(env, base);
     }
     let city = existing ? existing.city : '';
     let place = null, cons = null;
@@ -160,6 +164,8 @@ export async function shopRoutes(request, env, url, { currentUser, json }) {
         const ph = parsePhoneNumberFromString(raw, cc);
         if (!ph || !ph.isValid()) return json({ error: 'That WhatsApp number doesn’t look right. Check the country and the number.' }, 400);
         wa = ph.number; waCountry = ph.country || cc;
+        const clash = await env.DB.prepare("SELECT id FROM shops WHERE json_extract(data, '$.wa') = ? AND json_extract(data, '$.waOk') = 1").bind(wa).first();
+        if (clash && (!existing || clash.id !== existing.id)) return json({ error: 'That WhatsApp number is already confirmed by another shop on Kabati.' }, 409);
       }
     }
     const area = b.area !== undefined ? str(b.area, 60) : (existing ? existing.area : '');
@@ -177,6 +183,13 @@ export async function shopRoutes(request, env, url, { currentUser, json }) {
       cons: cons !== null ? cons : old.cons || '',
       wa,
       waCountry,
+      // Instagram is linked only after Kabati finds this code in the shop's Instagram bio.
+      igCode: ig && ig === old.ig && old.igCode ? old.igCode : (ig ? newCode() : ''),
+      igState: ig && ig === old.ig ? old.igState || 'pending' : (ig ? 'pending' : ''),
+      igAt: ig && ig === old.ig ? old.igAt || 0 : 0,
+      // WhatsApp is confirmed when the seller sends this code from that number to Kabati's WhatsApp.
+      waCode: wa && wa === old.wa && old.waCode ? old.waCode : (wa ? newCode() : ''),
+      waOk: wa && wa === old.wa ? (old.waOk ? 1 : 0) : 0,
       stall: b.stall !== undefined ? !!b.stall : !!old.stall,
       hours: b.hours !== undefined ? str(b.hours, 80) : old.hours || '',
       landmark: b.landmark !== undefined ? str(b.landmark, 160) : old.landmark || '',
@@ -190,7 +203,7 @@ export async function shopRoutes(request, env, url, { currentUser, json }) {
       await env.DB.prepare('INSERT INTO shops (id, owner_id, handle, name, city, area, logo, created_at, data, next_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)')
         .bind(id, u.id, handle, name, city, area, logo, Date.now(), JSON.stringify(data)).run();
     }
-    return json({ shop: shopOut(await myShop(env, u)) });
+    return json({ shop: shopOut(await myShop(env, u), true) });
   }
 
   // Add a piece to my shop.
@@ -248,5 +261,120 @@ export async function shopRoutes(request, env, url, { currentUser, json }) {
     return json({ item: itemOut(out) });
   }
 
+  // The seller says the code is in their Instagram bio: it goes into Kabati's checking list.
+  if (p === '/api/myshop/ig-ready' && m === 'POST') {
+    const u = await currentUser(request, env);
+    if (!u) return json({ error: 'Sign in first.' }, 401);
+    const shop = await myShop(env, u);
+    if (!shop) return json({ error: 'Open your shop first.' }, 400);
+    const d = parse(shop.data, {});
+    if (d.ig && d.igState !== 'ok') {
+      d.igState = 'ready'; d.igAt = Date.now();
+      await env.DB.prepare('UPDATE shops SET data = ? WHERE id = ?').bind(JSON.stringify(d), shop.id).run();
+    }
+    return json({ shop: shopOut(await myShop(env, u), true) });
+  }
+
+  // Admin: Instagram handles waiting to be checked.
+  if (p === '/api/admin/ig' && m === 'GET') {
+    const u = await currentUser(request, env);
+    if (!isAdmin(u)) return json({ error: 'Admins only.' }, 403);
+    const rows = await env.DB.prepare("SELECT * FROM shops WHERE json_extract(data, '$.igState') IN ('ready','pending') ORDER BY created_at").all();
+    return json({ list: rows.results.map(r => { const d = parse(r.data, {}); return { key: r.handle, name: r.name, ig: d.ig, code: d.igCode, state: d.igState, at: d.igAt || r.created_at }; }) });
+  }
+  if (p === '/api/admin/ig' && m === 'POST') {
+    const u = await currentUser(request, env);
+    if (!isAdmin(u)) return json({ error: 'Admins only.' }, 403);
+    const b = await request.json().catch(() => ({}));
+    const shop = await env.DB.prepare('SELECT * FROM shops WHERE handle = ?').bind(str(b.key, 60)).first();
+    if (!shop) return json({ error: 'Shop not found.' }, 404);
+    const d = parse(shop.data, {});
+    if (!d.ig) return json({ error: 'This shop has no Instagram handle.' }, 400);
+    if (b.ok) {
+      const other = await env.DB.prepare("SELECT id FROM shops WHERE json_extract(data, '$.ig') = ? AND json_extract(data, '$.igState') = 'ok' AND id != ?").bind(d.ig, shop.id).first();
+      if (other) return json({ error: '@' + d.ig + ' is already confirmed for another shop.' }, 409);
+    }
+    d.igState = b.ok ? 'ok' : 'notfound'; d.igAt = Date.now();
+    await env.DB.prepare('UPDATE shops SET data = ? WHERE id = ?').bind(JSON.stringify(d), shop.id).run();
+    return json({ ok: true });
+  }
+
+  // WhatsApp Cloud API webhook: a seller sends their code from their number, and the number is confirmed.
+  if (p === '/api/wa/webhook' && m === 'GET') {
+    if (env.WA_VERIFY_TOKEN && url.searchParams.get('hub.mode') === 'subscribe' && url.searchParams.get('hub.verify_token') === env.WA_VERIFY_TOKEN)
+      return new Response(url.searchParams.get('hub.challenge') || '', { status: 200 });
+    return new Response('Forbidden', { status: 403 });
+  }
+  if (p === '/api/wa/webhook' && m === 'POST') {
+    const body = await request.text();
+    if (!env.WA_APP_SECRET || !(await signedByMeta(body, request.headers.get('x-hub-signature-256') || '', env.WA_APP_SECRET)))
+      return new Response('Forbidden', { status: 403 });
+    let msg = {};
+    try { msg = JSON.parse(body); } catch { return new Response('ok'); }
+    for (const e of msg.entry || []) for (const c of e.changes || []) for (const ms of (c.value && c.value.messages) || []) {
+      const text = String((ms.text && ms.text.body) || '').toUpperCase();
+      const code = (text.match(/KB-[A-Z0-9]{4}/) || [])[0];
+      if (!code) continue;
+      const shop = await env.DB.prepare("SELECT * FROM shops WHERE json_extract(data, '$.waCode') = ?").bind(code).first();
+      if (!shop) continue;
+      const d = parse(shop.data, {});
+      if (String(d.wa || '').replace(/[^0-9]/g, '') === String(ms.from || '').replace(/[^0-9]/g, '')) {
+        d.waOk = 1; d.waAt = Date.now();
+        await env.DB.prepare('UPDATE shops SET data = ? WHERE id = ?').bind(JSON.stringify(d), shop.id).run();
+      }
+    }
+    return new Response('ok');
+  }
+
+  // Spellings: when a seller types something that isn't on the list and then taps a place,
+  // remember that this typing means that place, so the next person who types it is offered it.
+  if (p === '/api/places/learned' && m === 'GET') {
+    const rows = await env.DB.prepare('SELECT typed, name, ci, cons FROM place_learn ORDER BY n DESC LIMIT 5000').all();
+    return json({ list: rows.results.map(r => [r.typed, r.name, r.ci, r.cons]) });
+  }
+  if (p === '/api/places/learn' && m === 'POST') {
+    const u = await currentUser(request, env);
+    if (!u) return json({ error: 'Sign in first.' }, 401);
+    const b = await request.json().catch(() => ({}));
+    const typed = normPlace(b.typed);
+    const ci = COUNTIES.indexOf(b.county), name = str(b.name, 80), cons = str(b.cons, 80);
+    if (typed.length < 4 || typed.length > 40 || ci < 0 || !PLACE_SET.has(name.toLowerCase() + '|' + ci + '|' + cons)) return json({ ok: false });
+    await env.DB.prepare('INSERT INTO place_learn (typed, name, ci, cons, n, last_at) VALUES (?, ?, ?, ?, 1, ?) ON CONFLICT (typed, name, ci, cons) DO UPDATE SET n = n + 1, last_at = excluded.last_at')
+      .bind(typed, name, ci, cons, Date.now()).run();
+    return json({ ok: true });
+  }
+  if (p === '/api/admin/learned' && m === 'GET') {
+    const u = await currentUser(request, env);
+    if (!isAdmin(u)) return json({ error: 'Admins only.' }, 403);
+    const rows = await env.DB.prepare('SELECT * FROM place_learn ORDER BY last_at DESC LIMIT 500').all();
+    return json({ list: rows.results.map(r => ({ typed: r.typed, name: r.name, county: COUNTIES[r.ci], cons: r.cons, n: r.n, at: r.last_at })) });
+  }
+  if (p === '/api/admin/learned' && m === 'DELETE') {
+    const u = await currentUser(request, env);
+    if (!isAdmin(u)) return json({ error: 'Admins only.' }, 403);
+    const b = await request.json().catch(() => ({}));
+    await env.DB.prepare('DELETE FROM place_learn WHERE typed = ? AND name = ? AND ci = ? AND cons = ?')
+      .bind(str(b.typed, 40), str(b.name, 80), COUNTIES.indexOf(b.county), str(b.cons, 80)).run();
+    return json({ ok: true });
+  }
+
   return null;
+}
+
+function newCode() {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint8Array(4));
+  return 'KB-' + Array.from(r, x => A[x % A.length]).join('');
+}
+function normPlace(x) {
+  return String(x || '').toLowerCase().replace(/['’`]/g, '').replace(/[\/\-().,]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+// Meta signs each webhook with the app secret; anything unsigned is refused.
+async function signedByMeta(body, header, secret) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body));
+  const want = 'sha256=' + Array.from(new Uint8Array(sig), b => b.toString(16).padStart(2, '0')).join('');
+  if (header.length !== want.length) return false;
+  let diff = 0;
+  for (let i = 0; i < want.length; i++) diff |= header.charCodeAt(i) ^ want.charCodeAt(i);
+  return diff === 0;
 }
