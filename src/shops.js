@@ -15,7 +15,7 @@ const str = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
 const parse = (t, d) => { try { return JSON.parse(t); } catch { return d; } };
 
 function cleanHandle(h) {
-  h = str(h, 40).replace(/^@+/, '').toLowerCase();
+  h = str(h, 80).trim().replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/[/?#].*$/, '').replace(/^@+/, '').toLowerCase();
   return /^[a-z0-9._]{2,30}$/.test(h) ? h : '';
 }
 function slugFrom(name) {
@@ -117,7 +117,7 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
     const rows = await env.DB.prepare(
       `SELECT i.rowid AS rid, i.*, ? AS handle FROM items i WHERE i.shop_id = ? AND i.status != 'removed' ORDER BY i.created_at DESC`
     ).bind(shop.handle, shop.id).all();
-    return json({ shop: shopOut(shop, true), items: rows.results.map(itemOut) });
+    return json({ shop: await ownerOut(env, shop), items: rows.results.map(itemOut) });
   }
 
   // Open a shop, or change its details.
@@ -203,7 +203,7 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
       await env.DB.prepare('INSERT INTO shops (id, owner_id, handle, name, city, area, logo, created_at, data, next_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)')
         .bind(id, u.id, handle, name, city, area, logo, Date.now(), JSON.stringify(data)).run();
     }
-    return json({ shop: shopOut(await myShop(env, u), true) });
+    return json({ shop: await ownerOut(env, await myShop(env, u)) });
   }
 
   // Add a piece to my shop.
@@ -272,7 +272,30 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
       d.igState = 'ready'; d.igAt = Date.now();
       await env.DB.prepare('UPDATE shops SET data = ? WHERE id = ?').bind(JSON.stringify(d), shop.id).run();
     }
-    return json({ shop: shopOut(await myShop(env, u), true) });
+    return json({ shop: await ownerOut(env, await myShop(env, u)) });
+  }
+
+
+  // Buyers invite Instagram shops to Kabati. One invite per buyer per shop; shops see how many asked.
+  if (p === '/api/invite' && m === 'POST') {
+    const u = await currentUser(request, env);
+    if (!u) return json({ error: 'Sign in first, so we can count your invite.' }, 401);
+    const b = await request.json().catch(() => ({}));
+    const ig = cleanHandle(b.ig);
+    if (!ig) return json({ error: 'Type the shop’s Instagram handle, like @mtumba_queen.' }, 400);
+    const r = await env.DB.prepare('INSERT OR IGNORE INTO invites (user_id, ig, created_at) VALUES (?, ?, ?)').bind(u.id, ig, Date.now()).run();
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM invites WHERE ig = ?').bind(ig).first();
+    const onKabati = await env.DB.prepare("SELECT handle FROM shops WHERE json_extract(data, '$.ig') = ? AND json_extract(data, '$.igState') = 'ok'").bind(ig).first();
+    return json({ ig, count: n.n, already: !(r.meta && r.meta.changes), onKabati: onKabati ? onKabati.handle : null });
+  }
+  if (p === '/api/admin/invites' && m === 'GET') {
+    const u = await currentUser(request, env);
+    if (!isAdmin(u)) return json({ error: 'Admins only.' }, 403);
+    const rows = await env.DB.prepare(
+      `SELECT i.ig, COUNT(*) AS n, MAX(i.created_at) AS at,
+        (SELECT handle FROM shops s WHERE json_extract(s.data, '$.ig') = i.ig LIMIT 1) AS shop
+       FROM invites i GROUP BY i.ig ORDER BY n DESC, at DESC LIMIT 100`).all();
+    return json({ list: rows.results });
   }
 
   // Admin: Instagram handles waiting to be checked.
@@ -361,6 +384,13 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
   return null;
 }
 
+// What the shop's owner sees: their codes, and how many buyers asked for their Instagram.
+async function ownerOut(env, shop) {
+  const out = shopOut(shop, true);
+  const ig = parse(shop.data, {}).ig;
+  if (ig) out.asked = (await env.DB.prepare('SELECT COUNT(*) AS n FROM invites WHERE ig = ?').bind(ig).first()).n;
+  return out;
+}
 function newCode() {
   const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint8Array(4));
   return 'KB-' + Array.from(r, x => A[x % A.length]).join('');

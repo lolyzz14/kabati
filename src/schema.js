@@ -47,6 +47,13 @@ CREATE TABLE IF NOT EXISTS items (
 CREATE INDEX IF NOT EXISTS items_shop ON items(shop_id);
 CREATE INDEX IF NOT EXISTS items_status ON items(status, created_at);
 CREATE INDEX IF NOT EXISTS shops_owner ON shops(owner_id);
+CREATE TABLE IF NOT EXISTS invites (
+  user_id TEXT NOT NULL,
+  ig TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, ig)
+);
+CREATE INDEX IF NOT EXISTS invites_ig ON invites(ig);
 CREATE TABLE IF NOT EXISTS place_learn (
   typed TEXT NOT NULL,
   name TEXT NOT NULL,
