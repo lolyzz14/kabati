@@ -2,6 +2,7 @@
 // Piece numbers shown in the app are 100000 + the row number, so they never clash with sample pieces.
 
 import { COUNTIES, PLACES } from './places.js';
+import { parsePhoneNumberFromString } from 'libphonenumber-js/min';
 
 const ID_BASE = 100000;
 // A place is valid only if it is on the list: a county, a ward, a census town or a known place, with its county.
@@ -28,6 +29,8 @@ async function freeHandle(env, base) {
   }
   return base + '_' + Date.now().toString(36);
 }
+function old_wa(ex) { return ex ? parse(ex.data, {}).wa || '' : ''; }
+function old_wac(ex) { return ex ? parse(ex.data, {}).waCountry || '' : ''; }
 function ownPhoto(u, url) {
   return typeof url === 'string' && url.startsWith('/photos/' + u.id + '/') && url.length < 200 && !url.includes('..');
 }
@@ -54,6 +57,7 @@ function shopOut(row) {
     place: d.place || '',
     cons: d.cons || '',
     wa: d.wa || '',
+    waCountry: d.waCountry || '',
     ig: d.ig || '',
     stall: !!d.stall,
     hours: d.hours || '',
@@ -147,6 +151,17 @@ export async function shopRoutes(request, env, url, { currentUser, json }) {
       city = b.county;
     }
     if (!city) return json({ error: 'Add where you are: your ward, town or area.' }, 400);
+    // WhatsApp: saved in full international form (+254712345678), checked against the country picked.
+    let wa = old_wa(existing), waCountry = old_wac(existing);
+    if (b.wa !== undefined) {
+      const raw = str(b.wa, 30), cc = /^[A-Z]{2}$/.test(b.waCountry || '') ? b.waCountry : 'KE';
+      if (!raw) { wa = ''; waCountry = ''; }
+      else {
+        const ph = parsePhoneNumberFromString(raw, cc);
+        if (!ph || !ph.isValid()) return json({ error: 'That WhatsApp number doesn’t look right. Check the country and the number.' }, 400);
+        wa = ph.number; waCountry = ph.country || cc;
+      }
+    }
     const area = b.area !== undefined ? str(b.area, 60) : (existing ? existing.area : '');
     let logo = existing ? existing.logo : '';
     if (b.logo === '') logo = '';
@@ -160,7 +175,8 @@ export async function shopRoutes(request, env, url, { currentUser, json }) {
       ig,
       place: place !== null ? place : old.place || '',
       cons: cons !== null ? cons : old.cons || '',
-      wa: b.wa !== undefined ? str(b.wa, 20).replace(/[^0-9+ ]/g, '') : old.wa || '',
+      wa,
+      waCountry,
       stall: b.stall !== undefined ? !!b.stall : !!old.stall,
       hours: b.hours !== undefined ? str(b.hours, 80) : old.hours || '',
       landmark: b.landmark !== undefined ? str(b.landmark, 160) : old.landmark || '',
