@@ -3,7 +3,6 @@
 
 const ID_BASE = 100000;
 const CATS = ['dress', 'top', 'bottom', 'outer', 'knit', 'skirt', 'shorts', 'shoes', 'bag', 'acc', 'pillow', 'home', 'vase', 'other'];
-const CITIES = ['Nairobi', 'Mombasa', 'Kisumu', 'Nakuru', 'Eldoret', 'Thika', 'Nyeri', 'Machakos', 'Meru', 'Kakamega', 'Kitale', 'Malindi', 'Naivasha', 'Kericho', 'Other'];
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const STATUSES = ['live', 'hold', 'sold', 'removed'];
 
@@ -13,6 +12,17 @@ const parse = (t, d) => { try { return JSON.parse(t); } catch { return d; } };
 function cleanHandle(h) {
   h = str(h, 40).replace(/^@+/, '').toLowerCase();
   return /^[a-z0-9._]{2,30}$/.test(h) ? h : '';
+}
+function slugFrom(name) {
+  const s = str(name, 60).toLowerCase().normalize('NFKD').replace(/['’`]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 26);
+  return s.length >= 2 ? s : '';
+}
+async function freeHandle(env, base) {
+  for (let n = 1; n < 50; n++) {
+    const h = n === 1 ? base : base + '_' + n;
+    if (!(await env.DB.prepare('SELECT id FROM shops WHERE handle = ?').bind(h).first())) return h;
+  }
+  return base + '_' + Date.now().toString(36);
 }
 function ownPhoto(u, url) {
   return typeof url === 'string' && url.startsWith('/photos/' + u.id + '/') && url.length < 200 && !url.includes('..');
@@ -38,6 +48,7 @@ function shopOut(row) {
     showArea: d.showArea !== false,
     location: d.location || '',
     wa: d.wa || '',
+    ig: d.ig || '',
     stall: !!d.stall,
     hours: d.hours || '',
     landmark: d.landmark || '',
@@ -101,22 +112,38 @@ export async function shopRoutes(request, env, url, { currentUser, json }) {
     if (!u) return json({ error: 'Sign in first.' }, 401);
     const b = await request.json().catch(() => ({}));
     const existing = await myShop(env, u);
-    const handle = b.handle !== undefined ? cleanHandle(b.handle) : (existing && existing.handle);
-    if (!handle) return json({ error: 'Use your Instagram handle: letters, numbers, dots or underscores.' }, 400);
-    const taken = await env.DB.prepare('SELECT id FROM shops WHERE handle = ?').bind(handle).first();
-    if (taken && (!existing || taken.id !== existing.id)) return json({ error: '@' + handle + ' is already on Kabati. If it’s yours, contact us.' }, 409);
-    const city = CITIES.includes(b.city) ? b.city : (existing ? existing.city : 'Nairobi');
     const name = b.name !== undefined ? str(b.name, 60) : (existing ? existing.name : '');
+    if (!name) return json({ error: 'Add your shop’s name.' }, 400);
+    const oldD = existing ? parse(existing.data, {}) : {};
+    let ig = oldD.ig || '';
+    if (b.ig !== undefined) {
+      ig = b.ig === '' ? '' : cleanHandle(b.ig);
+      if (b.ig !== '' && !ig) return json({ error: 'That Instagram handle doesn’t look right. Use letters, numbers, dots or underscores.' }, 400);
+      if (ig) {
+        const other = await env.DB.prepare("SELECT id FROM shops WHERE json_extract(data, '$.ig') = ? OR handle = ?").bind(ig, ig).first();
+        if (other && (!existing || other.id !== existing.id)) return json({ error: '@' + ig + ' is already on Kabati. If it’s yours, contact us.' }, 409);
+      }
+    }
+    // The shop's Kabati link: kept once made. A new shop uses its Instagram handle, or its name if it has none.
+    let handle = existing && existing.handle;
+    if (!handle) {
+      const base = ig || slugFrom(name);
+      if (!base) return json({ error: 'Use at least 2 letters or numbers in your shop’s name.' }, 400);
+      handle = ig ? base : await freeHandle(env, base);
+    }
+    const city = b.city !== undefined ? str(b.city, 40) : (existing ? existing.city : '');
+    if (!city) return json({ error: 'Add your city or town.' }, 400);
     const area = b.area !== undefined ? str(b.area, 60) : (existing ? existing.area : '');
     let logo = existing ? existing.logo : '';
     if (b.logo === '') logo = '';
     else if (b.logo !== undefined) { if (!ownPhoto(u, b.logo)) return json({ error: 'Upload the logo again.' }, 400); logo = b.logo; }
-    const old = existing ? parse(existing.data, {}) : {};
+    const old = oldD;
     const data = {
       days: Array.isArray(b.days) ? b.days.filter(d => DAYS.includes(d)) : old.days || ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'],
       cutoff: b.cutoff !== undefined ? str(b.cutoff, 12) : old.cutoff || '',
       showArea: b.showArea !== undefined ? !!b.showArea : old.showArea !== false,
       location: b.location !== undefined ? str(b.location, 160) : old.location || '',
+      ig,
       wa: b.wa !== undefined ? str(b.wa, 20).replace(/[^0-9+ ]/g, '') : old.wa || '',
       stall: b.stall !== undefined ? !!b.stall : !!old.stall,
       hours: b.hours !== undefined ? str(b.hours, 80) : old.hours || '',
