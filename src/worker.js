@@ -109,7 +109,7 @@ async function findOrCreateUser(env, email, extra = {}) {
 }
 function publicUser(u, env) {
   if (!u) return null;
-  return { id: u.id, email: u.email, name: u.name || '', admin: adminEmails(env).includes(u.email) };
+  return { id: u.id, email: u.email, name: u.name || '', admin: adminEmails(env).includes(u.email), welcome: !u.welcomed };
 }
 
 // ---------- API ----------
@@ -123,6 +123,14 @@ async function api(request, env, url) {
       user: publicUser(u, env),
       signIn: { google: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET), email: !!(env.RESEND_API_KEY && env.EMAIL_FROM) || env.DEV_SHOW_CODES === '1' },
     });
+  }
+
+  // The first-time welcome has been seen.
+  if (p === '/api/me/welcomed' && m === 'POST') {
+    const u = await currentUser(request, env);
+    if (!u) return json({ error: 'Sign in first.' }, 401);
+    await env.DB.prepare('UPDATE users SET welcomed = 1 WHERE id = ?').bind(u.id).run();
+    return json({ ok: true });
   }
 
   if (p === '/api/auth/google' && m === 'GET') {
