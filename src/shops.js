@@ -38,6 +38,9 @@ function shopOut(row) {
     showArea: d.showArea !== false,
     location: d.location || '',
     wa: d.wa || '',
+    stall: !!d.stall,
+    hours: d.hours || '',
+    landmark: d.landmark || '',
   };
 }
 function itemOut(row) {
@@ -115,7 +118,11 @@ export async function shopRoutes(request, env, url, { currentUser, json }) {
       showArea: b.showArea !== undefined ? !!b.showArea : old.showArea !== false,
       location: b.location !== undefined ? str(b.location, 160) : old.location || '',
       wa: b.wa !== undefined ? str(b.wa, 20).replace(/[^0-9+ ]/g, '') : old.wa || '',
+      stall: b.stall !== undefined ? !!b.stall : !!old.stall,
+      hours: b.hours !== undefined ? str(b.hours, 80) : old.hours || '',
+      landmark: b.landmark !== undefined ? str(b.landmark, 160) : old.landmark || '',
     };
+    if (data.stall && !data.location) return json({ error: 'Add where your shop is, so buyers can find it.' }, 400);
     if (existing) {
       await env.DB.prepare('UPDATE shops SET handle = ?, name = ?, city = ?, area = ?, logo = ?, data = ? WHERE id = ?')
         .bind(handle, name, city, area, logo, JSON.stringify(data), existing.id).run();
