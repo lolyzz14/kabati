@@ -12,9 +12,10 @@
   "d1_databases": [{ "binding": "DB", "database_name": "kabati" }],
   "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "kabati-photos" }],
   "vars": {
-    "ADMIN_EMAILS": "19kabati88@gmail.com"
+    "ADMIN_EMAILS": "19kabati88@gmail.com",
+    "GOOGLE_CLIENT_ID": "960922403718-clpik8tvb08tudcqsdp40645renj0oa2.apps.googleusercontent.com"
   },
-  // Keep settings added in the Cloudflare dashboard (GOOGLE_CLIENT_ID, EMAIL_FROM) on every deploy.
+  // Keep settings added in the Cloudflare dashboard (secrets, EMAIL_FROM) on every deploy.
   "keep_vars": true,
   "observability": { "enabled": true }
 }
