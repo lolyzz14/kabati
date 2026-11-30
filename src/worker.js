@@ -109,7 +109,7 @@ async function findOrCreateUser(env, email, extra = {}) {
 }
 function publicUser(u, env) {
   if (!u) return null;
-  return { id: u.id, email: u.email, name: u.name || '', admin: adminEmails(env).includes(u.email), welcome: !u.welcomed };
+  return { id: u.id, email: u.email, name: u.name || '', admin: adminEmails(env).includes(u.email), welcome: !u.chose_side };
 }
 
 // ---------- API ----------
@@ -129,7 +129,7 @@ async function api(request, env, url) {
   if (p === '/api/me/welcomed' && m === 'POST') {
     const u = await currentUser(request, env);
     if (!u) return json({ error: 'Sign in first.' }, 401);
-    await env.DB.prepare('UPDATE users SET welcomed = 1 WHERE id = ?').bind(u.id).run();
+    await env.DB.prepare('UPDATE users SET chose_side = 1 WHERE id = ?').bind(u.id).run();
     return json({ ok: true });
   }
 
