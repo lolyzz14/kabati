@@ -1,7 +1,11 @@
 // Shops and pieces: the feed buyers see, a seller's own shop, and adding or changing pieces.
 // Piece numbers shown in the app are 100000 + the row number, so they never clash with sample pieces.
 
+import { COUNTIES, PLACES } from './places.js';
+
 const ID_BASE = 100000;
+// A place is valid only if it is on the list: a county, a ward, a census town or a known place, with its county.
+const PLACE_SET = new Set(PLACES.map(p => p[0].toLowerCase() + '|' + p[1] + '|' + p[2]));
 const CATS = ['dress', 'top', 'bottom', 'outer', 'knit', 'skirt', 'shorts', 'shoes', 'bag', 'acc', 'pillow', 'home', 'vase', 'other'];
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const STATUSES = ['live', 'hold', 'sold', 'removed'];
@@ -47,6 +51,8 @@ function shopOut(row) {
     cutoff: d.cutoff || '',
     showArea: d.showArea !== false,
     location: d.location || '',
+    place: d.place || '',
+    cons: d.cons || '',
     wa: d.wa || '',
     ig: d.ig || '',
     stall: !!d.stall,
@@ -131,8 +137,16 @@ export async function shopRoutes(request, env, url, { currentUser, json }) {
       if (!base) return json({ error: 'Use at least 2 letters or numbers in your shop’s name.' }, 400);
       handle = ig ? base : await freeHandle(env, base);
     }
-    const city = b.city !== undefined ? str(b.city, 40) : (existing ? existing.city : '');
-    if (!city) return json({ error: 'Add your city or town.' }, 400);
+    let city = existing ? existing.city : '';
+    let place = null, cons = null;
+    if (b.county !== undefined) {
+      const ci = COUNTIES.indexOf(b.county);
+      place = str(b.place, 80); cons = str(b.cons, 80);
+      const ok = ci >= 0 && (place === b.county || PLACE_SET.has(place.toLowerCase() + '|' + ci + '|' + cons));
+      if (!ok) return json({ error: 'Pick your place from the list.' }, 400);
+      city = b.county;
+    }
+    if (!city) return json({ error: 'Add where you are: your ward, town or area.' }, 400);
     const area = b.area !== undefined ? str(b.area, 60) : (existing ? existing.area : '');
     let logo = existing ? existing.logo : '';
     if (b.logo === '') logo = '';
@@ -144,6 +158,8 @@ export async function shopRoutes(request, env, url, { currentUser, json }) {
       showArea: b.showArea !== undefined ? !!b.showArea : old.showArea !== false,
       location: b.location !== undefined ? str(b.location, 160) : old.location || '',
       ig,
+      place: place !== null ? place : old.place || '',
+      cons: cons !== null ? cons : old.cons || '',
       wa: b.wa !== undefined ? str(b.wa, 20).replace(/[^0-9+ ]/g, '') : old.wa || '',
       stall: b.stall !== undefined ? !!b.stall : !!old.stall,
       hours: b.hours !== undefined ? str(b.hours, 80) : old.hours || '',
