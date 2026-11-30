@@ -1,0 +1,245 @@
+// Kabati server: one Cloudflare Worker.
+// It serves the app (public/), answers /api/... and serves photos from R2 at /photos/...
+// Data lives in D1 (binding DB). Photos live in R2 (binding PHOTOS).
+
+import { SCHEMA } from './schema.js';
+
+const SESSION_DAYS = 90;
+const CODE_MINUTES = 10;
+const enc = new TextEncoder();
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    try {
+      if (url.pathname.startsWith('/api/')) {
+        await migrate(env);
+        return await api(request, env, url);
+      }
+      if (url.pathname.startsWith('/photos/')) return await photo(request, env, url);
+      return env.ASSETS.fetch(request);
+    } catch (err) {
+      console.error(err && err.stack || err);
+      return json({ error: 'Something went wrong. Please try again.' }, 500);
+    }
+  },
+};
+
+// ---------- database setup (runs once per server instance) ----------
+let migrated = false;
+async function migrate(env) {
+  if (migrated) return;
+  const stmts = SCHEMA.split(';').map(s => s.trim()).filter(Boolean).map(s => env.DB.prepare(s));
+  await env.DB.batch(stmts);
+  migrated = true;
+}
+
+// ---------- small helpers ----------
+function json(data, status = 200, headers = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers },
+  });
+}
+function redirect(to, headers = {}) {
+  return new Response(null, { status: 302, headers: { location: to, ...headers } });
+}
+function randomToken(bytes = 32) {
+  const a = crypto.getRandomValues(new Uint8Array(bytes));
+  return btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function sha256(text) {
+  const d = await crypto.subtle.digest('SHA-256', enc.encode(text));
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+function cookies(request) {
+  const out = {};
+  (request.headers.get('cookie') || '').split(/;\s*/).forEach(p => {
+    const i = p.indexOf('=');
+    if (i > 0) out[p.slice(0, i)] = decodeURIComponent(p.slice(i + 1));
+  });
+  return out;
+}
+function cookie(name, value, maxAgeSec, url) {
+  const secure = url.protocol === 'https:' ? '; Secure' : '';
+  return `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${secure}`;
+}
+function adminEmails(env) {
+  return String(env.ADMIN_EMAILS || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
+}
+function cleanEmail(e) {
+  e = String(e || '').trim().toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e) && e.length <= 200 ? e : '';
+}
+function now() { return Date.now(); }
+function appUrl(env, url) { return (env.APP_URL || url.origin).replace(/\/$/, ''); }
+
+// ---------- sessions ----------
+async function currentUser(request, env) {
+  const t = cookies(request).kb_session;
+  if (!t) return null;
+  const row = await env.DB.prepare(
+    'SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?'
+  ).bind(await sha256(t), now()).first();
+  return row || null;
+}
+async function startSession(env, userId, url) {
+  const token = randomToken();
+  await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
+    .bind(await sha256(token), userId, now(), now() + SESSION_DAYS * 864e5).run();
+  return cookie('kb_session', token, SESSION_DAYS * 86400, url);
+}
+async function findOrCreateUser(env, email, extra = {}) {
+  let u = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first();
+  if (!u) {
+    const id = 'u_' + randomToken(12);
+    await env.DB.prepare('INSERT INTO users (id, email, name, google_sub, created_at) VALUES (?, ?, ?, ?, ?)')
+      .bind(id, email, extra.name || null, extra.googleSub || null, now()).run();
+    u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
+  } else if (extra.googleSub && !u.google_sub) {
+    await env.DB.prepare('UPDATE users SET google_sub = ?, name = COALESCE(name, ?) WHERE id = ?')
+      .bind(extra.googleSub, extra.name || null, u.id).run();
+  }
+  return u;
+}
+function publicUser(u, env) {
+  if (!u) return null;
+  return { id: u.id, email: u.email, name: u.name || '', admin: adminEmails(env).includes(u.email) };
+}
+
+// ---------- API ----------
+async function api(request, env, url) {
+  const p = url.pathname;
+  const m = request.method;
+
+  if (p === '/api/me' && m === 'GET') {
+    const u = await currentUser(request, env);
+    return json({
+      user: publicUser(u, env),
+      signIn: { google: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET), email: !!(env.RESEND_API_KEY && env.EMAIL_FROM) || env.DEV_SHOW_CODES === '1' },
+    });
+  }
+
+  if (p === '/api/auth/google' && m === 'GET') {
+    if (!env.GOOGLE_CLIENT_ID) return redirect('/?signin=unavailable');
+    const state = randomToken(16);
+    const q = new URLSearchParams({
+      client_id: env.GOOGLE_CLIENT_ID,
+      redirect_uri: appUrl(env, url) + '/api/auth/google/callback',
+      response_type: 'code',
+      scope: 'openid email profile',
+      state,
+      prompt: 'select_account',
+    });
+    return redirect('https://accounts.google.com/o/oauth2/v2/auth?' + q, { 'set-cookie': cookie('kb_state', state, 600, url) });
+  }
+
+  if (p === '/api/auth/google/callback' && m === 'GET') {
+    const code = url.searchParams.get('code');
+    const state = url.searchParams.get('state');
+    if (!code || !state || state !== cookies(request).kb_state) return redirect('/?signin=failed');
+    const tok = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code,
+        client_id: env.GOOGLE_CLIENT_ID,
+        client_secret: env.GOOGLE_CLIENT_SECRET,
+        redirect_uri: appUrl(env, url) + '/api/auth/google/callback',
+        grant_type: 'authorization_code',
+      }),
+    }).then(r => r.json());
+    if (!tok.access_token) return redirect('/?signin=failed');
+    const info = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+      headers: { authorization: 'Bearer ' + tok.access_token },
+    }).then(r => r.json());
+    const email = cleanEmail(info.email);
+    if (!email || info.email_verified === false) return redirect('/?signin=failed');
+    const u = await findOrCreateUser(env, email, { name: info.name, googleSub: info.sub });
+    const h = new Headers({ location: '/?signin=ok' });
+    h.append('set-cookie', await startSession(env, u.id, url));
+    h.append('set-cookie', cookie('kb_state', '', 0, url));
+    return new Response(null, { status: 302, headers: h });
+  }
+
+  if (p === '/api/auth/email/start' && m === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const email = cleanEmail(body.email);
+    if (!email) return json({ error: 'That email doesn’t look right.' }, 400);
+    const emailOn = !!(env.RESEND_API_KEY && env.EMAIL_FROM);
+    if (!emailOn && env.DEV_SHOW_CODES !== '1') return json({ error: 'Email sign-in isn’t switched on yet. Use Google for now.' }, 503);
+    // at most 5 codes per email per hour
+    const recent = await env.DB.prepare('SELECT COUNT(*) AS n FROM email_codes WHERE email = ? AND created_at > ?')
+      .bind(email, now() - 3600e3).first();
+    if (recent && recent.n >= 5) return json({ error: 'Too many codes. Try again in an hour.' }, 429);
+    const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0');
+    await env.DB.prepare('INSERT INTO email_codes (email, code_hash, created_at, expires_at, tries) VALUES (?, ?, ?, ?, 0)')
+      .bind(email, await sha256(email + ':' + code), now(), now() + CODE_MINUTES * 60e3).run();
+    if (emailOn) {
+      const r = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + env.RESEND_API_KEY, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          from: env.EMAIL_FROM,
+          to: [email],
+          subject: `Your Kabati code: ${code}`,
+          text: `Your Kabati sign-in code is ${code}\n\nIt works for ${CODE_MINUTES} minutes. If you didn’t ask for it, you can ignore this email.`,
+        }),
+      });
+      if (!r.ok) return json({ error: 'We couldn’t send the email. Try Google instead.' }, 502);
+      return json({ ok: true });
+    }
+    return json({ ok: true, devCode: code }); // local testing only
+  }
+
+  if (p === '/api/auth/email/verify' && m === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const email = cleanEmail(body.email);
+    const code = String(body.code || '').replace(/\D/g, '');
+    if (!email || code.length !== 6) return json({ error: 'Type the 6-digit code from the email.' }, 400);
+    const row = await env.DB.prepare('SELECT rowid, * FROM email_codes WHERE email = ? AND expires_at > ? ORDER BY created_at DESC LIMIT 1')
+      .bind(email, now()).first();
+    if (!row) return json({ error: 'That code has run out. Ask for a new one.' }, 400);
+    if (row.tries >= 5) return json({ error: 'Too many wrong tries. Ask for a new code.' }, 429);
+    if (row.code_hash !== await sha256(email + ':' + code)) {
+      await env.DB.prepare('UPDATE email_codes SET tries = tries + 1 WHERE rowid = ?').bind(row.rowid).run();
+      return json({ error: 'That code isn’t right.' }, 400);
+    }
+    await env.DB.prepare('DELETE FROM email_codes WHERE email = ?').bind(email).run();
+    const u = await findOrCreateUser(env, email);
+    return json({ user: publicUser(u, env) }, 200, { 'set-cookie': await startSession(env, u.id, url) });
+  }
+
+  if (p === '/api/logout' && m === 'POST') {
+    const t = cookies(request).kb_session;
+    if (t) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(t)).run();
+    return json({ ok: true }, 200, { 'set-cookie': cookie('kb_session', '', 0, url) });
+  }
+
+  // Photos: signed-in users upload a picture, which is stored in R2.
+  if (p === '/api/photos' && m === 'POST') {
+    const u = await currentUser(request, env);
+    if (!u) return json({ error: 'Sign in first.' }, 401);
+    const type = request.headers.get('content-type') || '';
+    if (!/^image\/(jpeg|png|webp)$/.test(type)) return json({ error: 'Use a JPG, PNG or WebP picture.' }, 400);
+    const len = Number(request.headers.get('content-length') || 0);
+    if (len > 8 * 1024 * 1024) return json({ error: 'That picture is too big (8 MB max).' }, 413);
+    const key = `${u.id}/${Date.now()}-${randomToken(6)}.${type.split('/')[1].replace('jpeg', 'jpg')}`;
+    await env.PHOTOS.put(key, request.body, { httpMetadata: { contentType: type } });
+    return json({ url: '/photos/' + key });
+  }
+
+  return json({ error: 'Not found' }, 404);
+}
+
+async function photo(request, env, url) {
+  const key = decodeURIComponent(url.pathname.slice('/photos/'.length));
+  if (!key || key.includes('..')) return new Response('Not found', { status: 404 });
+  const obj = await env.PHOTOS.get(key);
+  if (!obj) return new Response('Not found', { status: 404 });
+  const h = new Headers();
+  obj.writeHttpMetadata(h);
+  h.set('cache-control', 'public, max-age=31536000, immutable');
+  h.set('etag', obj.httpEtag);
+  return new Response(obj.body, { headers: h });
+}

@@ -1,0 +1,20 @@
+{
+  // Kabati on Cloudflare: the app, its server, the database (D1) and photo storage (R2).
+  // The database and photo storage are created automatically on the first deploy.
+  "name": "kabati",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/photos/*"]
+  },
+  "d1_databases": [{ "binding": "DB", "database_name": "kabati" }],
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "kabati-photos" }],
+  "vars": {
+    "ADMIN_EMAILS": "19kabati88@gmail.com"
+  },
+  // Keep settings added in the Cloudflare dashboard (GOOGLE_CLIENT_ID, EMAIL_FROM) on every deploy.
+  "keep_vars": true,
+  "observability": { "enabled": true }
+}

@@ -1,0 +1,49 @@
+// Database tables. Created automatically the first time the server runs.
+// Only add new tables or columns here; never change existing ones in place.
+export const SCHEMA = `
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  name TEXT,
+  google_sub TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
+CREATE TABLE IF NOT EXISTS email_codes (
+  email TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  tries INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS email_codes_email ON email_codes(email);
+CREATE TABLE IF NOT EXISTS shops (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL,
+  handle TEXT NOT NULL UNIQUE,
+  name TEXT,
+  city TEXT,
+  area TEXT,
+  logo TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS items (
+  id TEXT PRIMARY KEY,
+  shop_id TEXT NOT NULL,
+  code TEXT,
+  name TEXT NOT NULL,
+  price INTEGER NOT NULL,
+  data TEXT NOT NULL DEFAULT '{}',
+  photos TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL DEFAULT 'live',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS items_shop ON items(shop_id);
+CREATE INDEX IF NOT EXISTS items_status ON items(status, created_at);
+`;
