@@ -3,7 +3,8 @@
 // Data lives in D1 (binding DB). Photos live in R2 (binding PHOTOS).
 
 import { SCHEMA, ADD_COLUMNS } from './schema.js';
-import { shopRoutes } from './shops.js';
+import { shopRoutes, myShop } from './shops.js';
+import { baleRoutes } from './bales.js';
 
 const SESSION_DAYS = 90;
 const CODE_MINUTES = 10;
@@ -243,6 +244,7 @@ async function api(request, env, url) {
     return json({ url: '/photos/' + key });
   }
 
+  const baleRes = await baleRoutes(request, env, url, { currentUser, json, myShop }); if (baleRes) return baleRes;
   const shopRes = await shopRoutes(request, env, url, { currentUser, json, isAdmin: u => !!u && adminEmails(env).includes(u.email) });
   if (shopRes) return shopRes;
 

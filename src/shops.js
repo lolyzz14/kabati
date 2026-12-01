@@ -74,6 +74,7 @@ function itemOut(row) {
   return {
     id: ID_BASE + row.rid,
     rid: row.rid,
+    bale: d.bale || null,
     shop: row.handle,
     code: row.code,
     name: row.name,
@@ -89,7 +90,7 @@ function itemOut(row) {
   };
 }
 
-async function myShop(env, u) {
+export async function myShop(env, u) {
   return env.DB.prepare('SELECT * FROM shops WHERE owner_id = ?').bind(u.id).first();
 }
 
@@ -222,7 +223,10 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
     if (!cat) return json({ error: 'Choose what kind of piece it is.' }, 400);
     if (!str(b.cond, 60)) return json({ error: 'Choose the condition.' }, 400);
     const size = b.size == null || b.size === '' ? null : (typeof b.size === 'number' ? b.size : str(b.size, 20));
-    const data = { cat, sub: str(b.sub, 30), size, cond: str(b.cond, 60), tone: /^#[0-9a-fA-F]{6}$/.test(b.tone || '') ? b.tone : '#D8CDBE' };
+    const data = { cat, sub: str(b.sub, 30), size, cond: str(b.cond, 60), tone: /^#[0-9a-fA-F]{6}$/.test(b.tone || '') ? b.tone : '#D8CDBE', p0: price };
+    // Link the piece to a bale: the one asked for, or the shop's current bale.
+    const baleId = b.bale === undefined ? parse(shop.data, {}).curBale : b.bale;
+    if (baleId && await env.DB.prepare('SELECT id FROM bales WHERE id = ? AND shop_id = ?').bind(Number(baleId), shop.id).first()) data.bale = Number(baleId);
     const n = shop.next_code || 1;
     const code = prefixFor(shop.handle) + String(n).padStart(3, '0');
     const now = Date.now();
@@ -255,6 +259,13 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
     if (b.cond !== undefined && str(b.cond, 60)) d.cond = str(b.cond, 60);
     if (b.size !== undefined) d.size = b.size === '' || b.size == null ? null : (typeof b.size === 'number' ? b.size : str(b.size, 20));
     if (Array.isArray(b.photos)) photos = b.photos.filter(x => ownPhoto(u, x)).slice(0, 10);
+    // When it sold and for how much, for the bale numbers (private to the seller).
+    if (status === 'sold' && row.status !== 'sold') { d.soldAt = Date.now(); d.soldPrice = price; if (b.off) d.soldOff = 1; }
+    if (status !== 'sold' && row.status === 'sold') { delete d.soldAt; delete d.soldPrice; delete d.soldOff; }
+    if (b.bale !== undefined) {
+      if (!b.bale) delete d.bale;
+      else if (await env.DB.prepare('SELECT id FROM bales WHERE id = ? AND shop_id = ?').bind(Number(b.bale), shop.id).first()) d.bale = Number(b.bale);
+    }
     await env.DB.prepare('UPDATE items SET name = ?, price = ?, status = ?, data = ?, photos = ?, updated_at = ? WHERE rowid = ?')
       .bind(name, price, status, JSON.stringify(d), JSON.stringify(photos), Date.now(), rid).run();
     const out = await env.DB.prepare('SELECT rowid AS rid, *, ? AS handle FROM items WHERE rowid = ?').bind(shop.handle, rid).first();
