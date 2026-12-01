@@ -25,14 +25,14 @@ const fitsSize = (p, item) => { const want = sizeList(p.size); return !want.leng
 // the rest wait for the 7pm round-up.
 export async function note(env, userId, n, wait) {
   const p = await prefsOf(env, userId);
-  if (muted(p, n.type, n.shop)) return;
+  if (!n.force && muted(p, n.type, n.shop)) return; // order and delivery updates always come through
   const now = Date.now();
   const instant = !!n.instant;
-  const hold = instant && p.quiet && isQuietTime(now);
+  const hold = instant && !n.force && p.quiet && isQuietTime(now);
   const r = await env.DB.prepare('INSERT INTO notes (user_id, type, shop, item, text, data, instant, pushed, seen, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)')
     .bind(userId, n.type, n.shop || '', n.item || null, n.text, JSON.stringify(n.data || {}), instant ? 1 : 0, instant && !hold ? 1 : 0, now).run();
   if (instant && !hold) {
-    const job = pushTo(env, userId, { title: 'Kabati', body: n.text, url: '/?alerts=1', tag: 'n' + r.meta.last_row_id });
+    const job = pushTo(env, userId, { title: 'Kabati', body: n.text, url: n.type === 'order' ? '/?orders=1' : '/?alerts=1', tag: 'n' + r.meta.last_row_id });
     if (wait) wait(job); else await job;
   }
 }

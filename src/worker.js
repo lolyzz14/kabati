@@ -5,7 +5,8 @@
 import { SCHEMA, ADD_COLUMNS } from './schema.js';
 import { shopRoutes, myShop } from './shops.js';
 import { baleRoutes } from './bales.js';
-import { buyerRoutes, sendRoundups } from './buyers.js';
+import { buyerRoutes, sendRoundups, onFreeAgain } from './buyers.js';
+import { orderRoutes, sweepHolds } from './orders.js';
 
 const SESSION_DAYS = 90;
 const CODE_MINUTES = 10;
@@ -252,6 +253,13 @@ async function api(request, env, url, ctx) {
 
   const wait = ctx ? p => ctx.waitUntil(p) : null;
   const buyerRes = await buyerRoutes(request, env, url, { currentUser, json, wait }); if (buyerRes) return buyerRes;
+  // A piece whose hold ended is free again: tell the people who saved it.
+  const onFree = async row => {
+    const shop = await env.DB.prepare('SELECT * FROM shops WHERE id = ?').bind(row.shop_id).first();
+    if (shop) await onFreeAgain(env, shop, { id: 100000 + row.rid, rid: row.rid, name: row.name }, wait);
+  };
+  const orderRes = await orderRoutes(request, env, url, { currentUser, json, wait, myShop, onFree }); if (orderRes) return orderRes;
+  if (url.pathname === '/api/feed') await sweepHolds(env, wait, onFree);
   const baleRes = await baleRoutes(request, env, url, { currentUser, json, myShop }); if (baleRes) return baleRes;
   const shopRes = await shopRoutes(request, env, url, { currentUser, json, wait, isAdmin: u => !!u && adminEmails(env).includes(u.email) });
   if (shopRes) return shopRes;

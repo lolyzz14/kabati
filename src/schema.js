@@ -117,6 +117,33 @@ CREATE TABLE IF NOT EXISTS config (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS reqs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  code TEXT NOT NULL UNIQUE,
+  shop_id TEXT NOT NULL,
+  buyer_user TEXT,
+  status TEXT NOT NULL,
+  mpesa TEXT,
+  data TEXT NOT NULL DEFAULT '{}',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS reqs_shop ON reqs(shop_id, status);
+CREATE INDEX IF NOT EXISTS reqs_buyer ON reqs(buyer_user);
+CREATE TABLE IF NOT EXISTS orders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  req_id INTEGER NOT NULL,
+  shop_id TEXT NOT NULL,
+  buyer_user TEXT,
+  status TEXT NOT NULL,
+  data TEXT NOT NULL DEFAULT '{}',
+  dcode TEXT NOT NULL,
+  code_tries INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS orders_shop ON orders(shop_id, status);
+CREATE INDEX IF NOT EXISTS orders_buyer ON orders(buyer_user);
 CREATE TABLE IF NOT EXISTS invites (
   user_id TEXT NOT NULL,
   ig TEXT NOT NULL,
