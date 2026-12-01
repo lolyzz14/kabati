@@ -63,6 +63,60 @@ CREATE TABLE IF NOT EXISTS questions (
   done INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS reacts (
+  user_id TEXT NOT NULL,
+  item_id INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  offer INTEGER,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, item_id)
+);
+CREATE INDEX IF NOT EXISTS reacts_item ON reacts(item_id);
+CREATE TABLE IF NOT EXISTS follows (
+  user_id TEXT NOT NULL,
+  shop_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, shop_id)
+);
+CREATE INDEX IF NOT EXISTS follows_shop ON follows(shop_id);
+CREATE TABLE IF NOT EXISTS watches (
+  user_id TEXT NOT NULL,
+  item_id INTEGER NOT NULL,
+  at INTEGER,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, item_id)
+);
+CREATE INDEX IF NOT EXISTS watches_item ON watches(item_id);
+CREATE TABLE IF NOT EXISTS buyer_prefs (
+  user_id TEXT PRIMARY KEY,
+  data TEXT NOT NULL DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS notes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL,
+  type TEXT NOT NULL,
+  shop TEXT,
+  item INTEGER,
+  text TEXT NOT NULL,
+  data TEXT NOT NULL DEFAULT '{}',
+  instant INTEGER NOT NULL DEFAULT 0,
+  pushed INTEGER NOT NULL DEFAULT 0,
+  seen INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS notes_user ON notes(user_id, created_at);
+CREATE TABLE IF NOT EXISTS push_subs (
+  endpoint TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS push_user ON push_subs(user_id);
+CREATE TABLE IF NOT EXISTS config (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS invites (
   user_id TEXT NOT NULL,
   ig TEXT NOT NULL,

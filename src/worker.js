@@ -5,6 +5,7 @@
 import { SCHEMA, ADD_COLUMNS } from './schema.js';
 import { shopRoutes, myShop } from './shops.js';
 import { baleRoutes } from './bales.js';
+import { buyerRoutes, sendRoundups } from './buyers.js';
 
 const SESSION_DAYS = 90;
 const CODE_MINUTES = 10;
@@ -16,7 +17,7 @@ export default {
     try {
       if (url.pathname.startsWith('/api/')) {
         await migrate(env);
-        return await api(request, env, url);
+        return await api(request, env, url, ctx);
       }
       if (url.pathname.startsWith('/photos/')) return await photo(request, env, url);
       return env.ASSETS.fetch(request);
@@ -24,6 +25,11 @@ export default {
       console.error(err && err.stack || err);
       return json({ error: 'Something went wrong. Please try again.' }, 500);
     }
+  },
+  // 7pm round-up and 7am catch-up (Nairobi time), from the cron triggers in wrangler.jsonc.
+  async scheduled(event, env, ctx) {
+    await migrate(env);
+    ctx.waitUntil(sendRoundups(env, event.cron === '0 4 * * *' ? 'morning' : 'evening'));
   },
 };
 
@@ -114,7 +120,7 @@ function publicUser(u, env) {
 }
 
 // ---------- API ----------
-async function api(request, env, url) {
+async function api(request, env, url, ctx) {
   const p = url.pathname;
   const m = request.method;
 
@@ -244,8 +250,10 @@ async function api(request, env, url) {
     return json({ url: '/photos/' + key });
   }
 
+  const wait = ctx ? p => ctx.waitUntil(p) : null;
+  const buyerRes = await buyerRoutes(request, env, url, { currentUser, json, wait }); if (buyerRes) return buyerRes;
   const baleRes = await baleRoutes(request, env, url, { currentUser, json, myShop }); if (baleRes) return baleRes;
-  const shopRes = await shopRoutes(request, env, url, { currentUser, json, isAdmin: u => !!u && adminEmails(env).includes(u.email) });
+  const shopRes = await shopRoutes(request, env, url, { currentUser, json, wait, isAdmin: u => !!u && adminEmails(env).includes(u.email) });
   if (shopRes) return shopRes;
 
   return json({ error: 'Not found' }, 404);

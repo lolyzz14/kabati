@@ -1,6 +1,6 @@
 // Kabati service worker: lets the app open quickly and work on a weak connection.
 // The app page is fetched fresh when online and kept as a fallback for offline.
-const CACHE = 'kabati-v1';
+const CACHE = 'kabati-v2';
 const SHELL = ['/', '/manifest.webmanifest', '/icons/apple-touch-icon.png', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -38,4 +38,25 @@ self.addEventListener('fetch', e => {
       return res;
     }).catch(() => caches.match(req).then(hit => hit || caches.match('/')))
   );
+});
+
+// Phone notifications from Kabati: show them, and open the app on Alerts when tapped.
+self.addEventListener('push', e => {
+  let m = {};
+  try { m = e.data ? e.data.json() : {}; } catch { m = { body: e.data && e.data.text() }; }
+  e.waitUntil(self.registration.showNotification(m.title || 'Kabati', {
+    body: m.body || '',
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
+    tag: m.tag || undefined,
+    data: { url: m.url || '/?alerts=1' },
+  }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || '/';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    for (const c of list) { if ('focus' in c) { c.navigate(url).catch(() => {}); return c.focus(); } }
+    return self.clients.openWindow(url);
+  }));
 });

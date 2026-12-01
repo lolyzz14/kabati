@@ -2,6 +2,7 @@
 // Piece numbers shown in the app are 100000 + the row number, so they never clash with sample pieces.
 
 import { COUNTIES, PLACES } from './places.js';
+import { onNewItem, onPriceDrop, onFreeAgain, itemCounts } from './buyers.js';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/min';
 
 const ID_BASE = 100000;
@@ -96,7 +97,7 @@ export async function myShop(env, u) {
   return env.DB.prepare('SELECT * FROM shops WHERE owner_id = ?').bind(u.id).first();
 }
 
-export async function shopRoutes(request, env, url, { currentUser, json, isAdmin }) {
+export async function shopRoutes(request, env, url, { currentUser, json, isAdmin, wait }) {
   const p = url.pathname;
   const m = request.method;
 
@@ -109,7 +110,13 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
        ORDER BY i.created_at DESC LIMIT 1000`
     ).bind(since).all();
     const shopRows = await env.DB.prepare('SELECT * FROM shops').all();
-    return json({ items: rows.results.map(itemOut), shops: shopRows.results.map(r => shopOut(r)) });
+    const wants = {}, fol = {};
+    (await env.DB.prepare("SELECT item_id, COUNT(*) AS n FROM reacts WHERE kind = 'want' GROUP BY item_id").all()).results.forEach(r => { wants[r.item_id] = r.n; });
+    (await env.DB.prepare('SELECT shop_id, COUNT(*) AS n FROM follows GROUP BY shop_id').all()).results.forEach(r => { fol[r.shop_id] = r.n; });
+    return json({
+      items: rows.results.map(r => ({ ...itemOut(r), wants: wants[r.rid] || 0 })),
+      shops: shopRows.results.map(r => ({ ...shopOut(r), followers: fol[r.id] || 0 })),
+    });
   }
 
   if (p === '/api/myshop' && m === 'GET') {
@@ -120,7 +127,10 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
     const rows = await env.DB.prepare(
       `SELECT i.rowid AS rid, i.*, ? AS handle FROM items i WHERE i.shop_id = ? AND i.status != 'removed' ORDER BY i.created_at DESC`
     ).bind(shop.handle, shop.id).all();
-    return json({ shop: await ownerOut(env, shop), items: rows.results.map(itemOut) });
+    const counts = await itemCounts(env, rows.results.map(r => r.rid));
+    const out = await ownerOut(env, shop);
+    out.followers = (await env.DB.prepare('SELECT COUNT(*) AS n FROM follows WHERE shop_id = ?').bind(shop.id).first()).n;
+    return json({ shop: out, items: rows.results.map(r => ({ ...itemOut(r), ...(counts[r.rid] || {}) })) });
   }
 
   // Open a shop, or change its details.
@@ -250,7 +260,10 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
         .bind(id, shop.id, code, name, price, JSON.stringify(data), JSON.stringify(photos), 'live', now, now),
     ]);
     const row = await env.DB.prepare('SELECT rowid AS rid, *, ? AS handle FROM items WHERE id = ?').bind(shop.handle, id).first();
-    return json({ item: itemOut(row) });
+    const out = itemOut(row);
+    const job = onNewItem(env, shop, out, wait);
+    if (wait) wait(job); else await job;
+    return json({ item: out });
   }
 
   // Change one of my pieces: price, name, condition, size, photos or status (live / hold / sold / removed).
@@ -267,7 +280,20 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
     let { name, price, status } = row;
     let photos = parse(row.photos, []);
     if (b.name !== undefined) { name = str(b.name, 80) || name; }
-    if (b.price !== undefined) { const v = Math.round(Number(b.price)); if (v > 0 && v <= 1000000) price = v; }
+    if (b.price !== undefined) {
+      const v = Math.round(Number(b.price));
+      if (v > 0 && v <= 1000000) {
+        // A price can only be lowered once every 3 days, so price-drop alerts mean something.
+        if (v < row.price) {
+          if (d.dropAt && Date.now() - d.dropAt < 3 * 864e5) {
+            const next = new Date(d.dropAt + 3 * 864e5 + 3 * 3600000);
+            return json({ error: 'You lowered this price recently. You can lower it again on ' + next.toUTCString().slice(0, 11).replace(',', '') + '.' }, 400);
+          }
+          d.dropAt = Date.now();
+        }
+        price = v;
+      }
+    }
     if (b.status !== undefined) { if (!STATUSES.includes(b.status)) return json({ error: 'Unknown status.' }, 400); status = b.status; }
     if (b.cond !== undefined && str(b.cond, 60)) d.cond = str(b.cond, 60);
     if (b.size !== undefined) d.size = b.size === '' || b.size == null ? null : (typeof b.size === 'number' ? b.size : str(b.size, 20));
@@ -282,7 +308,12 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
     await env.DB.prepare('UPDATE items SET name = ?, price = ?, status = ?, data = ?, photos = ?, updated_at = ? WHERE rowid = ?')
       .bind(name, price, status, JSON.stringify(d), JSON.stringify(photos), Date.now(), rid).run();
     const out = await env.DB.prepare('SELECT rowid AS rid, *, ? AS handle FROM items WHERE rowid = ?').bind(shop.handle, rid).first();
-    return json({ item: itemOut(out) });
+    const it = itemOut(out);
+    const jobs = [];
+    if (price < row.price && status !== 'sold' && status !== 'removed') jobs.push(onPriceDrop(env, shop, it, row.price, wait));
+    if (row.status === 'hold' && status === 'live') jobs.push(onFreeAgain(env, shop, it, wait));
+    if (jobs.length) { const all = Promise.all(jobs); if (wait) wait(all); else await all; }
+    return json({ item: it });
   }
 
   // The seller says the code is in their Instagram bio: it goes into Kabati's checking list.
