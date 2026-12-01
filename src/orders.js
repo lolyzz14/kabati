@@ -213,6 +213,8 @@ export async function orderRoutes(request, env, url, { currentUser, json, wait, 
     if (!shop) return json({ error: 'Open your shop first.' }, 400);
     const sd = parse(shop.data, {});
     if (!sd.pay || !sd.pay.num) return json({ error: 'First add how buyers pay you (your M-Pesa till, Pochi or number).' }, 400);
+    const pcs = (sd.payCheck || {}).state;
+    if (pcs !== 'ok') return json({ error: pcs === 'fix' ? 'Kabati checked your payment name. Confirm it on your home page first.' : 'Kabati is checking your payment name (within 24 hours). You can start selling once it checks out.', payCheck: pcs || 'pending' }, 403);
     const buyer = str(body.buyer, 60);
     if (!buyer) return json({ error: 'Add the buyer’s Instagram or phone.' }, 400);
     const items = [];
