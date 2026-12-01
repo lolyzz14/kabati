@@ -8,6 +8,7 @@ import { baleRoutes } from './bales.js';
 import { buyerRoutes, sendRoundups, onFreeAgain } from './buyers.js';
 import { orderRoutes, sweepHolds } from './orders.js';
 import { trustRoutes, refreshTrust } from './trust.js';
+import { planRoutes, planReminders } from './plans.js';
 
 const SESSION_DAYS = 90;
 const CODE_MINUTES = 10;
@@ -33,6 +34,7 @@ export default {
     await migrate(env);
     ctx.waitUntil(sendRoundups(env, event.cron === '0 4 * * *' ? 'morning' : 'evening'));
     ctx.waitUntil(refreshTrust(env, true));
+    ctx.waitUntil(planReminders(env));
   },
 };
 
@@ -260,6 +262,7 @@ async function api(request, env, url, ctx) {
     const shop = await env.DB.prepare('SELECT * FROM shops WHERE id = ?').bind(row.shop_id).first();
     if (shop) await onFreeAgain(env, shop, { id: 100000 + row.rid, rid: row.rid, name: row.name }, wait);
   };
+  const planRes = await planRoutes(request, env, url, { currentUser, json, wait, myShop, isAdmin: u => !!u && adminEmails(env).includes(u.email) }); if (planRes) return planRes;
   const trustRes = await trustRoutes(request, env, url, { currentUser, json, wait, myShop, isAdmin: u => !!u && adminEmails(env).includes(u.email) }); if (trustRes) return trustRes;
   const orderRes = await orderRoutes(request, env, url, { currentUser, json, wait, myShop, onFree, isAdmin: u => !!u && adminEmails(env).includes(u.email) }); if (orderRes) return orderRes;
   if (url.pathname === '/api/feed') { await sweepHolds(env, wait, onFree); await refreshTrust(env); }

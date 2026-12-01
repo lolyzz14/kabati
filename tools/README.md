@@ -5,3 +5,5 @@
 `tests/` holds the Playwright scripts used against `wrangler dev --local --var DEV_SHOW_CODES:1 --port 8787` (reset with `rm -rf .wrangler/state` before each).
 
 Stage 5 tests: `tests/api_trust.py`, then `tests/ui_trust_cf.py` and `tests/ui_trust2.py` on the same state (they need `npx wrangler` for a few direct database edits that fast-forward the 24/48-hour timers).
+
+Stage 6a (Plans): front end in `parts/plans.js`, server in `src/plans.js`. Test: `tests/api_plans.py` (start wrangler with `--test-scheduled` too, so the test can run the 7am reminders).

@@ -113,6 +113,23 @@ CREATE TABLE IF NOT EXISTS push_subs (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS push_user ON push_subs(user_id);
+CREATE TABLE IF NOT EXISTS pro_periods (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  shop_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  type TEXT,
+  start TEXT NOT NULL,
+  end_at TEXT,
+  amount INTEGER NOT NULL DEFAULT 0,
+  mpesa TEXT,
+  msg TEXT,
+  status TEXT NOT NULL DEFAULT 'ok',
+  reason TEXT,
+  created_at INTEGER NOT NULL,
+  decided_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS pro_periods_shop ON pro_periods(shop_id);
+CREATE UNIQUE INDEX IF NOT EXISTS pro_periods_mpesa ON pro_periods(mpesa) WHERE mpesa IS NOT NULL;
 CREATE TABLE IF NOT EXISTS config (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL

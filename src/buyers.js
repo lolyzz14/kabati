@@ -32,7 +32,7 @@ export async function note(env, userId, n, wait) {
   const r = await env.DB.prepare('INSERT INTO notes (user_id, type, shop, item, text, data, instant, pushed, seen, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)')
     .bind(userId, n.type, n.shop || '', n.item || null, n.text, JSON.stringify(n.data || {}), instant ? 1 : 0, instant && !hold ? 1 : 0, now).run();
   if (instant && !hold) {
-    const job = pushTo(env, userId, { title: 'Kabati', body: n.text, url: n.type === 'order' ? '/?orders=1' : '/?alerts=1', tag: 'n' + r.meta.last_row_id });
+    const job = pushTo(env, userId, { title: 'Kabati', body: n.text, url: n.url || (n.type === 'order' ? '/?orders=1' : '/?alerts=1'), tag: 'n' + r.meta.last_row_id });
     if (wait) wait(job); else await job;
   }
 }

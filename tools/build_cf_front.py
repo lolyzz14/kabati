@@ -195,6 +195,7 @@ BATCHJS_HERE
 ORDERSJS_HERE
 STEPSJS_HERE
 TRUSTJS_HERE
+PLANSJS_HERE
 function realKindBox(D){if(D.stall===undefined){D.stall=!!(MY&&MY.stall);D.stall0=D.stall;D.location=MY&&MY.location||'';D.hours=MY&&MY.hours||'';D.landmark=MY&&MY.landmark||'';D.area=MY&&MY.area||'';}
  var inp2=function(id,k,lab,ph){return '<div class="stack" style="gap:6px"><label class="lbl" for="'+id+'" style="margin:0">'+lab+'</label><input id="'+id+'" type="text" data-in="spDraft.'+k+'" value="'+esc(D[k]||'')+'" placeholder="'+esc(ph)+'" style="width:100%;box-sizing:border-box;font-size:16px;border:2px solid var(--ink);border-radius:12px;padding:12px;background:var(--card);color:var(--ink)"></div>';};
  var h='<div class="stack" style="gap:8px;margin-top:14px"><span class="lbl" style="margin:0">Where do you sell?</span><div class="row" style="gap:6px">'+chip(!D.stall,'📱 Online only','spKind','online')+chip(!!D.stall,'🏪 Online + a shop or stall','spKind','stall')+'</div>';
@@ -490,7 +491,10 @@ rep("""data-a="bTime" data-v="'+o.oid+'|'+t[2]+'">""", """data-a="bTime" data-v=
 rep("""h+='<div class="row" style="gap:4px"><span class="tiny muted">Demo, see each level:</span>'""", """if(!REAL)h+='<div class="row" style="gap:4px"><span class="tiny muted">Demo, see each level:</span>'""")
 _i = s.rfind("\nrealReset();\nrender();\n")
 assert _i > 0, 'boot'
-s = s[:_i] + "\ninstallTrust();" + s[_i:]
+s = s[:_i] + "\ninstallTrust();installPlans();" + s[_i:]
+# ---- Stage 6a: Plans (see tools/parts/plans.js): Pro alerts open the Plan tab; real "choose" can renew the same plan
+rep("""'+(n.type==='ask'||(REAL&&n.item&&byId(n.item))?""", """'+(n.type==='pro'?'<button class="link tiny" style="padding:0;margin-top:2px" data-a="openPlan">See your plan</button>':n.type==='ask'||(REAL&&n.item&&byId(n.item))?""")
+rep("choose:function(v){var pro=isPro();", "choose:function(v){if(REAL){set({choice:S.choice===v?null:v});return;}var pro=isPro();")
 pl=open('./src/places.js').read().replace('export const ','var ')
 assert 'var COUNTIES' in pl and 'var PLACES' in pl
 s=s.replace('var PLACESJS=PLACESJS_HERE;', pl)
@@ -502,6 +506,7 @@ s=s.replace('BATCHJS_HERE', open('tools/parts/batch.js').read())
 s=s.replace('ORDERSJS_HERE', open('tools/parts/orders.js').read())
 s=s.replace('STEPSJS_HERE', open('tools/parts/steps.js').read())
 s=s.replace('TRUSTJS_HERE', open('tools/parts/trust.js').read())
+s=s.replace('PLANSJS_HERE', open('tools/parts/plans.js').read())
 s=s.replace('var WACC=WACC_HERE;', 'var WACC='+open('tools/data/countries.json').read()+';')
 open(dst, 'w').write(s)
 print('ok', len(s))
