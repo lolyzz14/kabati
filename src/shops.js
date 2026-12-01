@@ -66,6 +66,8 @@ function shopOut(row, mine) {
     stall: !!d.stall,
     hours: d.hours || '',
     landmark: d.landmark || '',
+    // A recent switch (last 30 days), so buyers aren't sent to an old address.
+    switched: d.switchedAt && Date.now() - d.switchedAt < 30 * 86400000 && d.prev ? { at: d.switchedAt, prev: d.prev } : null,
   };
 }
 function itemOut(row) {
@@ -169,7 +171,7 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
         if (clash && (!existing || clash.id !== existing.id)) return json({ error: 'That WhatsApp number is already confirmed by another shop on Kabati.' }, 409);
       }
     }
-    const area = b.area !== undefined ? str(b.area, 60) : (existing ? existing.area : '');
+    let area = b.area !== undefined ? str(b.area, 60) : (existing ? existing.area : '');
     let logo = existing ? existing.logo : '';
     if (b.logo === '') logo = '';
     else if (b.logo !== undefined) { if (!ownPhoto(u, b.logo)) return json({ error: 'Upload the logo again.' }, 400); logo = b.logo; }
@@ -196,6 +198,17 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
       landmark: b.landmark !== undefined ? str(b.landmark, 160) : old.landmark || '',
     };
     if (data.stall && !data.location) return json({ error: 'Add where your shop is, so buyers can find it.' }, 400);
+    // Switching between online only and a shop or stall: remember when, and where the shop used to be.
+    if (existing && !!old.stall !== data.stall) {
+      data.switchedAt = Date.now();
+      data.prev = old.stall
+        ? { stall: true, location: old.location || '', area: existing.area || '', place: old.place || '', city: existing.city || '', hours: old.hours || '', landmark: old.landmark || '' }
+        : { stall: false };
+      if (!data.stall) { data.location = ''; data.hours = ''; data.landmark = ''; area = ''; }
+    } else {
+      data.switchedAt = old.switchedAt || 0;
+      data.prev = old.prev || null;
+    }
     if (existing) {
       await env.DB.prepare('UPDATE shops SET handle = ?, name = ?, city = ?, area = ?, logo = ?, data = ? WHERE id = ?')
         .bind(handle, name, city, area, logo, JSON.stringify(data), existing.id).run();
