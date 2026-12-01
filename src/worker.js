@@ -258,7 +258,7 @@ async function api(request, env, url, ctx) {
     const shop = await env.DB.prepare('SELECT * FROM shops WHERE id = ?').bind(row.shop_id).first();
     if (shop) await onFreeAgain(env, shop, { id: 100000 + row.rid, rid: row.rid, name: row.name }, wait);
   };
-  const orderRes = await orderRoutes(request, env, url, { currentUser, json, wait, myShop, onFree }); if (orderRes) return orderRes;
+  const orderRes = await orderRoutes(request, env, url, { currentUser, json, wait, myShop, onFree, isAdmin: u => !!u && adminEmails(env).includes(u.email) }); if (orderRes) return orderRes;
   if (url.pathname === '/api/feed') await sweepHolds(env, wait, onFree);
   const baleRes = await baleRoutes(request, env, url, { currentUser, json, myShop }); if (baleRes) return baleRes;
   const shopRes = await shopRoutes(request, env, url, { currentUser, json, wait, isAdmin: u => !!u && adminEmails(env).includes(u.email) });

@@ -11,6 +11,14 @@ const fmt = n => Math.round(n).toLocaleString('en-KE');
 const code6 = () => { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint8Array(6)); return Array.from(r, x => A[x % A.length]).join(''); };
 const dcode = () => String(1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000));
 const HOW = ['home', 'town', 'parcel', 'seller'];
+const normName = n => String(n || '').toUpperCase().replace(/[^A-Z ]/g, ' ').replace(/\s+/g, ' ').trim();
+// Does the name in a buyer's M-Pesa message match the shop's payment name? (Allow initials and word order.)
+function namesMatch(a, b) {
+  const A = normName(a).split(' ').filter(Boolean), B = normName(b).split(' ').filter(Boolean);
+  if (!A.length || !B.length) return true;
+  const full = A.filter(w => w.length > 1), fullB = B.filter(w => w.length > 1);
+  return full.some(w => fullB.includes(w));
+}
 
 function cleanShip(s) {
   s = s || {};
@@ -64,7 +72,15 @@ function reqOut(r, shop, forBuyer) {
     mpesa: r.mpesa || null, ship: d.ship || null, paidAt: d.paidAt || null, mine: false,
   };
   if (!forBuyer) out.mpesaMsg = d.mpesaMsg || null;
-  if (shop) { const sd = parse(shop.data, {}); out.pay = cleanPay(sd.pay); out.shopName = shop.name || shop.handle; }
+  if (shop) {
+    const sd = parse(shop.data, {});
+    out.pay = d.pay ? cleanPay(d.pay) : cleanPay(sd.pay);
+    out.shopName = shop.name || shop.handle;
+    const live = cleanPay(sd.pay), pc = sd.payCheck || {};
+    // ✓ only if Kabati checked these exact details.
+    out.payOk = pc.state === 'ok' && live.num === out.pay.num && normName(live.name) === normName(out.pay.name);
+    out.payChanged = sd.payChangedAt && Date.now() - sd.payChangedAt < 7 * DAY ? sd.payChangedAt : null;
+  }
   return out;
 }
 function orderOut(o, side) {
@@ -81,9 +97,9 @@ function orderOut(o, side) {
   return out;
 }
 
-export async function orderRoutes(request, env, url, { currentUser, json, wait, myShop, onFree }) {
+export async function orderRoutes(request, env, url, { currentUser, json, wait, myShop, onFree, isAdmin }) {
   const p = url.pathname, m = request.method;
-  if (!(p.startsWith('/api/reqs') || p.startsWith('/api/req/') || p.startsWith('/api/orders') || p === '/api/myshop/pay')) return null;
+  if (!(p.startsWith('/api/reqs') || p.startsWith('/api/req/') || p.startsWith('/api/orders') || p === '/api/myshop/pay' || p === '/api/myshop/paycheck' || p === '/api/admin/paychecks')) return null;
   const u = await currentUser(request, env);
   const body = m === 'GET' ? {} : await request.json().catch(() => ({}));
   const now = Date.now();
@@ -126,6 +142,15 @@ export async function orderRoutes(request, env, url, { currentUser, json, wait, 
     d.ship = ship;
     d.mpesaMsg = body.mpesaMsg && typeof body.mpesaMsg === 'object' ? { amt: Number(body.mpesaMsg.amt) || null, to: str(body.mpesaMsg.to, 80), when: str(body.mpesaMsg.when, 40) } : null;
     d.sentAt = now;
+    if (d.mpesaMsg && d.mpesaMsg.to) {
+      const sd = parse(shop.data, {}), payName = cleanPay(d.pay || sd.pay).name;
+      if (payName && !namesMatch(d.mpesaMsg.to, payName)) {
+        const f = sd.payFlags = sd.payFlags || { names: {}, n: 0 };
+        const k = normName(d.mpesaMsg.to).slice(0, 40);
+        f.names[k] = (f.names[k] || 0) + 1; f.n++; f.at = now;
+        await env.DB.prepare('UPDATE shops SET data = ? WHERE id = ?').bind(JSON.stringify(sd), shop.id).run();
+      }
+    }
     await env.DB.prepare('UPDATE reqs SET mpesa = ?, buyer_user = ?, data = ?, updated_at = ? WHERE id = ?').bind(mp || 'ON-DELIVERY', u.id, JSON.stringify(d), now, r.id).run();
     await tell(shop.owner_id, d.podAll ? `New order from ${d.buyer}: they’ll pay on delivery. Open Orders to accept it.` : `${d.buyer} sent payment for KSh ${fmt(d.total)} (M-Pesa ${mp}). Check your M-Pesa, then confirm in Orders.`, { shop: shop.handle });
     return json({ ok: true });
@@ -137,10 +162,51 @@ export async function orderRoutes(request, env, url, { currentUser, json, wait, 
   if (p === '/api/myshop/pay' && m === 'PUT') {
     if (!shop) return json({ error: 'Open your shop first.' }, 400);
     const sd = parse(shop.data, {});
+    const old = sd.pay ? cleanPay(sd.pay) : null;
     sd.pay = cleanPay(body.pay);
     if (!sd.pay.num) return json({ error: 'Add your M-Pesa till, Pochi or number, so buyers know where to pay.' }, 400);
+    if (!sd.pay.name) return json({ error: 'Add the name M-Pesa shows when someone pays you.' }, 400);
+    const changed = !old || old.kind !== sd.pay.kind || old.num !== sd.pay.num || old.acc !== sd.pay.acc || normName(old.name) !== normName(sd.pay.name);
+    if (changed) {
+      sd.payCheck = { state: 'pending', at: now };
+      if (old && old.num) {
+        sd.payChangedAt = now;
+        await tell(shop.owner_id, 'Your shop’s payment details were changed. If this wasn’t you, contact Kabati straight away.', { shop: shop.handle });
+      }
+    }
     await env.DB.prepare('UPDATE shops SET data = ? WHERE id = ?').bind(JSON.stringify(sd), shop.id).run();
-    return json({ pay: sd.pay });
+    return json({ pay: sd.pay, payCheck: sd.payCheck || null });
+  }
+
+  if (p === '/api/myshop/paycheck' && m === 'POST') {
+    if (!shop) return json({ error: 'Open your shop first.' }, 400);
+    const sd = parse(shop.data, {});
+    const pc = sd.payCheck || {};
+    if (pc.state !== 'fix') return json({ payCheck: pc, pay: sd.pay });
+    if (body.ok) { sd.pay = cleanPay(Object.assign({}, sd.pay, { name: pc.adminName })); sd.payCheck = { state: 'ok', at: now, by: 'kabati' }; }
+    else sd.payCheck = { state: 'pending', at: now, note: 'seller said Kabati’s name was wrong' };
+    await env.DB.prepare('UPDATE shops SET data = ? WHERE id = ?').bind(JSON.stringify(sd), shop.id).run();
+    return json({ payCheck: sd.payCheck, pay: sd.pay });
+  }
+
+  // Admin: payment names to check by starting a payment in M-Pesa, reading the name, and cancelling.
+  if (p === '/api/admin/paychecks') {
+    if (!isAdmin(u)) return json({ error: 'Admins only.' }, 403);
+    if (m === 'GET') {
+      const rows = (await env.DB.prepare("SELECT * FROM shops WHERE json_extract(data, '$.payCheck.state') IN ('pending','fix') OR json_extract(data, '$.payFlags') IS NOT NULL").all()).results;
+      return json({ list: rows.map(r => { const d = parse(r.data, {}); return { key: r.handle, shop: r.name || r.handle, pay: cleanPay(d.pay), check: d.payCheck || {}, flags: d.payFlags || null }; }) });
+    }
+    const r = await env.DB.prepare('SELECT * FROM shops WHERE handle = ?').bind(str(body.key, 60)).first();
+    if (!r) return json({ error: 'Shop not found.' }, 404);
+    const d = parse(r.data, {});
+    if (body.clearFlags) delete d.payFlags;
+    else if (body.ok) { d.payCheck = { state: 'ok', at: now, by: 'kabati' }; delete d.payFlags; await tell(r.owner_id, `Kabati checked your payment name ✓ Buyers now see “${cleanPay(d.pay).name}” checked by Kabati.`, { shop: r.handle }); }
+    else if (str(body.name, 60)) {
+      d.payCheck = { state: 'fix', at: now, adminName: str(body.name, 60).toUpperCase() };
+      await tell(r.owner_id, `Kabati checked your M-Pesa details. M-Pesa shows “${d.payCheck.adminName}”. Open Kabati to confirm this is right.`, { shop: r.handle });
+    }
+    await env.DB.prepare('UPDATE shops SET data = ? WHERE id = ?').bind(JSON.stringify(d), r.id).run();
+    return json({ ok: true });
   }
 
   if (p === '/api/reqs' && m === 'POST') {
@@ -170,7 +236,7 @@ export async function orderRoutes(request, env, url, { currentUser, json, wait, 
     const itemsTotal = items.reduce((a, x) => a + x.price, 0);
     const d = {
       buyer, items, opt: op.id, how: op.how, deliv, pod: !!body.pod, podAll: !!body.podAll, codeMode: body.codeMode === 'on' ? 'on' : 'off',
-      total: itemsTotal + deliv, until: now + hold * 3600000,
+      total: itemsTotal + deliv, until: now + hold * 3600000, pay,
     };
     let code = code6();
     while (await env.DB.prepare('SELECT id FROM reqs WHERE code = ?').bind(code).first()) code = code6();

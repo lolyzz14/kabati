@@ -43,7 +43,7 @@ function prefixFor(handle) {
 function shopOut(row, mine) {
   const d = parse(row.data, {});
   // The owner also sees their codes; buyers see Instagram only once it is confirmed.
-  const own = mine ? { igIn: d.ig || '', igCode: d.igCode || '', igState: d.igState || '', waCode: d.waOk ? '' : d.waCode || '', pay: d.pay || null } : {};
+  const own = mine ? { igIn: d.ig || '', igCode: d.igCode || '', igState: d.igState || '', waCode: d.waOk ? '' : d.waCode || '', pay: d.pay || null, payCheck: d.payCheck || null } : {};
   return {
     ...own,
     key: row.handle,
