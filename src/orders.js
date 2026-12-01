@@ -2,6 +2,7 @@
 // and sends the M-Pesa code, the seller confirms, then the order goes packing → on the way → delivered.
 // Kabati never holds money. Kabati makes the delivery code, and only the buyer sees it.
 import { note } from './buyers.js';
+import { caseOut, CTYPES, shopStanding } from './trust.js';
 
 const ID_BASE = 100000;
 const DAY = 86400000;
@@ -94,6 +95,13 @@ function orderOut(o, side) {
   // The delivery code: only for the buyer, and only once it's on the way (and paid, if paying on delivery).
   if (side === 'buy' && out.codeMode === 'on' && ['onway', 'ready', 'delivered'].includes(o.status) && (!out.podDue || out.podPaid) && (o.code_tries || 0) < 5) out.dc = o.dcode;
   if (side === 'buy' && (o.code_tries || 0) >= 5 && o.status !== 'done') out.codeLocked = true;
+  // Stage 5: a complaint on the order, and whether the buyer has rated it.
+  if (d.case) {
+    out.case = caseOut(d.case, side);
+    out.issue = CTYPES[d.case.type] || '';
+    if (side === 'buy' && !['settled', 'auto'].includes(d.case.status)) { out.prevStatus = o.status; out.status = 'issue'; }
+  }
+  out.rated = !!d.rating;
   return out;
 }
 
@@ -213,6 +221,8 @@ export async function orderRoutes(request, env, url, { currentUser, json, wait, 
     if (!shop) return json({ error: 'Open your shop first.' }, 400);
     const sd = parse(shop.data, {});
     if (!sd.pay || !sd.pay.num) return json({ error: 'First add how buyers pay you (your M-Pesa till, Pochi or number).' }, 400);
+    const st = await shopStanding(env, shop.id);
+    if (st.hide) return json({ error: 'Payment requests are paused while Kabati reviews complaints about your shop. Check Shop health in Orders → Complaints.' }, 403);
     const pcs = (sd.payCheck || {}).state;
     if (pcs !== 'ok') return json({ error: pcs === 'fix' ? 'Kabati checked your payment name. Confirm it on your home page first.' : 'Kabati is checking your payment name (within 24 hours). You can start selling once it checks out.', payCheck: pcs || 'pending' }, 403);
     const buyer = str(body.buyer, 60);

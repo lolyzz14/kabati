@@ -160,6 +160,44 @@ CREATE TABLE IF NOT EXISTS place_learn (
   last_at INTEGER NOT NULL,
   PRIMARY KEY (typed, name, ci, cons)
 );
+CREATE TABLE IF NOT EXISTS shop_trust (
+  shop_id TEXT PRIMARY KEY,
+  data TEXT NOT NULL DEFAULT '{}',
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sold_reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  item_rid INTEGER NOT NULL,
+  shop_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  why TEXT NOT NULL,
+  status TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  answered_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS sold_reports_item ON sold_reports(item_rid, status);
+CREATE INDEX IF NOT EXISTS sold_reports_shop ON sold_reports(shop_id, status);
+CREATE TABLE IF NOT EXISTS stale_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  shop_id TEXT NOT NULL,
+  item_rid INTEGER,
+  name TEXT,
+  code TEXT,
+  why TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS stale_log_shop ON stale_log(shop_id, created_at);
+CREATE TABLE IF NOT EXISTS shop_reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  shop_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  text TEXT,
+  status TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS shop_reports_shop ON shop_reports(shop_id, status);
+CREATE INDEX IF NOT EXISTS orders_case ON orders(json_extract(data, '$.case.status'));
 `;
 
 // Columns added after the first release. Each runs once; "duplicate column" errors are ignored.

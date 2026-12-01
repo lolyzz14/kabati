@@ -93,6 +93,8 @@ function itemOut(row) {
   };
 }
 
+import { feedTrust, pubTrust, RULES } from './trust.js';
+
 export async function myShop(env, u) {
   return env.DB.prepare('SELECT * FROM shops WHERE owner_id = ?').bind(u.id).first();
 }
@@ -113,9 +115,22 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
     const wants = {}, fol = {};
     (await env.DB.prepare("SELECT item_id, COUNT(*) AS n FROM reacts WHERE kind = 'want' GROUP BY item_id").all()).results.forEach(r => { wants[r.item_id] = r.n; });
     (await env.DB.prepare('SELECT shop_id, COUNT(*) AS n FROM follows GROUP BY shop_id').all()).results.forEach(r => { fol[r.shop_id] = r.n; });
+    // Stage 5: hide pieces from shops paused for review, pieces two buyers say are sold (or the shop didn't answer
+    // about), and, for shops at the worst "listings up to date" level, old pieces nobody checked this week.
+    const { T, hide } = await feedTrust(env);
+    const now = Date.now();
+    const show = r => {
+      const t = T[r.shop_id] || {};
+      if (t.hide || hide.has(r.rid)) return false;
+      if (t.stale >= 4 && r.status === 'live' && now - r.created_at > RULES.stillDays * 864e5) {
+        const ok = parse(r.data, {}).stillOk || 0;
+        if (now - ok > 7 * 864e5) return false;
+      }
+      return true;
+    };
     return json({
-      items: rows.results.map(r => ({ ...itemOut(r), wants: wants[r.rid] || 0 })),
-      shops: shopRows.results.map(r => ({ ...shopOut(r), followers: fol[r.id] || 0 })),
+      items: rows.results.filter(show).map(r => ({ ...itemOut(r), wants: wants[r.rid] || 0 })),
+      shops: shopRows.results.map(r => ({ ...shopOut(r), followers: fol[r.id] || 0, trust: pubTrust(T[r.id]) })),
     });
   }
 

@@ -1,8 +1,8 @@
 """Builds public/index.html for the Cloudflare app from the test version.
 Adds: real icons + manifest, service worker, sign-in (Google + email code), admin only for admins."""
 import re, subprocess, sys
-src = '/home/claude/app/index.html'
-dst = '/home/claude/kabati-cf/public/index.html'
+src = 'tools/prototype/index.html'
+dst = 'public/index.html'
 s = open(src).read()
 
 def chk(tag):
@@ -194,6 +194,7 @@ BUYERJS_HERE
 BATCHJS_HERE
 ORDERSJS_HERE
 STEPSJS_HERE
+TRUSTJS_HERE
 function realKindBox(D){if(D.stall===undefined){D.stall=!!(MY&&MY.stall);D.stall0=D.stall;D.location=MY&&MY.location||'';D.hours=MY&&MY.hours||'';D.landmark=MY&&MY.landmark||'';D.area=MY&&MY.area||'';}
  var inp2=function(id,k,lab,ph){return '<div class="stack" style="gap:6px"><label class="lbl" for="'+id+'" style="margin:0">'+lab+'</label><input id="'+id+'" type="text" data-in="spDraft.'+k+'" value="'+esc(D[k]||'')+'" placeholder="'+esc(ph)+'" style="width:100%;box-sizing:border-box;font-size:16px;border:2px solid var(--ink);border-radius:12px;padding:12px;background:var(--card);color:var(--ink)"></div>';};
  var h='<div class="stack" style="gap:8px;margin-top:14px"><span class="lbl" style="margin:0">Where do you sell?</span><div class="row" style="gap:6px">'+chip(!D.stall,'📱 Online only','spKind','online')+chip(!!D.stall,'🏪 Online + a shop or stall','spKind','stall')+'</div>';
@@ -358,9 +359,9 @@ import datetime as _dt
 _stamp=(_dt.datetime.utcnow()+_dt.timedelta(hours=3)).strftime('%d %b %H:%M')
 s=s.replace('var REAL=true,', 'var KBUILD='+repr(_stamp)+';var REAL=true,',1)
 import re as _re
-_sw=open('/home/claude/kabati-cf/public/sw.js').read()
+_sw=open('./public/sw.js').read()
 _sw=_re.sub(r"const CACHE = '[^']*';", "const CACHE = 'kabati-"+_stamp.replace(' ','-').replace(':','')+"';", _sw)
-open('/home/claude/kabati-cf/public/sw.js','w').write(_sw)
+open('./public/sw.js','w').write(_sw)
 rep("function addFlow(){\n var F=S.addF;", "function addFlow(){\n var F=S.addF;if(REAL&&F.step==='batch'&&BATCH)return batchView();if(REAL&&F.step==='crop')return cropView();")
 rep("""<label for="spa" class="pill" style="cursor:pointer">Many pieces, one photo each</label>""", """'+(REAL?'<label for="spb" class="pill" style="cursor:pointer;border:2px solid var(--ink)">📚 A batch of photos (up to 50), sorted into pieces</label><input id="spb" type="file" accept="image/*" multiple data-file="stockBatch" style="position:absolute;width:1px;height:1px;opacity:0">':'')+'<label for="spa" class="pill" style="cursor:pointer">Many pieces, one photo each</label>""")
 rep("""data-a="addStep" data-v="details">Next: sizes and prices ('+F.list.length+')</button>';}""", """data-a="addStep" data-v="'+(REAL?'crop':'details')+'">'+(REAL?'Next: check the crop':'Next: sizes and prices')+' ('+F.list.length+')</button>';}""")
@@ -476,16 +477,31 @@ rep("function tabbar(defs,cur,action){", "function tabbar(defs,cur,action){defs=
 rep("""<label class="lbl" for="pnm">Name buyers will see</label><input id="pnm" type="text" data-in="pay.name" value="'+esc(P.name)+'"></div>""", """<label class="lbl" for="pnm">'+(REAL?'Name M-Pesa shows when someone pays you':'Name buyers will see')+'</label><input id="pnm" type="text" data-in="pay.name" value="'+esc(P.name)+'"'+(REAL?' placeholder="e.g. MUTHONI W. KAMAU"':'')+'>'+(REAL?'<p class="tiny" style="margin:6px 0 0;line-height:1.5;background:var(--sand);border-radius:10px;padding:8px 10px">Write it exactly as M-Pesa shows it. It can be your own name. <strong>Kabati checks it within 24 hours. Once it checks out, you can start selling.</strong></p>':'')+'</div>""")
 s=s.replace("nameMatch(PM.to,S.pay.name)","nameMatch(PM.to,((REAL&&PAYCTX)||S.pay).name)").replace("The name doesn’t match '+esc(S.pay.name)+'.","The name doesn’t match '+esc(((REAL&&PAYCTX)||S.pay).name)+'.")
 s=s.replace(""". Pay the shop</p><div class="board row" style="justify-content:space-between;flex-wrap:nowrap">""",""". Pay the shop</p>'+payNameLine(r)+'<div class="board row" style="justify-content:space-between;flex-wrap:nowrap">""")
-pl=open('/home/claude/kabati-cf/src/places.js').read().replace('export const ','var ')
+
+# ---- Stage 5: Trust & Admin (see tools/parts/trust.js)
+_a = s.find("h+=stockQs();\n var st=stale30();")
+_b = s.find("if(liveCases())h+=", _a); _b = s.find("\n", _b) + 1
+assert _a > 0 and _b > _a, 'trustHome block'
+_blk = s[_a:_b]
+s = s[:_a] + "h+=trustHome();\n" + s[_b:]
+rep("function sellerHome(){", "function trustHome(){var h='';\n" + _blk + " return h;}\nfunction sellerHome(){")
+rep("(function(){var D=srDeadline();", "(function(){var D=srDeadline(id);")
+rep("""data-a="bTime" data-v="'+o.oid+'|'+t[2]+'">""", """data-a="bTime" data-v="'+o.oid+'|'+(REAL?t[0]:t[2])+'">""")
+rep("""h+='<div class="row" style="gap:4px"><span class="tiny muted">Demo, see each level:</span>'""", """if(!REAL)h+='<div class="row" style="gap:4px"><span class="tiny muted">Demo, see each level:</span>'""")
+_i = s.rfind("\nrealReset();\nrender();\n")
+assert _i > 0, 'boot'
+s = s[:_i] + "\ninstallTrust();" + s[_i:]
+pl=open('./src/places.js').read().replace('export const ','var ')
 assert 'var COUNTIES' in pl and 'var PLACES' in pl
 s=s.replace('var PLACESJS=PLACESJS_HERE;', pl)
-s=s.replace('TPLJS_HERE', open('/home/claude/scripts/parts/tpl.js').read())
-s=s.replace('BALESJS_HERE', open('/home/claude/scripts/parts/bales.js').read())
-s=s.replace('HELPJS_HERE', open('/home/claude/scripts/parts/help.js').read())
-s=s.replace('BUYERJS_HERE', open('/home/claude/scripts/parts/buyer.js').read())
-s=s.replace('BATCHJS_HERE', open('/home/claude/scripts/parts/batch.js').read())
-s=s.replace('ORDERSJS_HERE', open('/home/claude/scripts/parts/orders.js').read())
-s=s.replace('STEPSJS_HERE', open('/home/claude/scripts/parts/steps.js').read())
-s=s.replace('var WACC=WACC_HERE;', 'var WACC='+open('/home/claude/scripts/data/countries.json').read()+';')
+s=s.replace('TPLJS_HERE', open('tools/parts/tpl.js').read())
+s=s.replace('BALESJS_HERE', open('tools/parts/bales.js').read())
+s=s.replace('HELPJS_HERE', open('tools/parts/help.js').read())
+s=s.replace('BUYERJS_HERE', open('tools/parts/buyer.js').read())
+s=s.replace('BATCHJS_HERE', open('tools/parts/batch.js').read())
+s=s.replace('ORDERSJS_HERE', open('tools/parts/orders.js').read())
+s=s.replace('STEPSJS_HERE', open('tools/parts/steps.js').read())
+s=s.replace('TRUSTJS_HERE', open('tools/parts/trust.js').read())
+s=s.replace('var WACC=WACC_HERE;', 'var WACC='+open('tools/data/countries.json').read()+';')
 open(dst, 'w').write(s)
 print('ok', len(s))
