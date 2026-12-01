@@ -55,6 +55,14 @@ CREATE TABLE IF NOT EXISTS bales (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS bales_shop ON bales(shop_id);
+CREATE TABLE IF NOT EXISTS questions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT,
+  email TEXT,
+  text TEXT NOT NULL,
+  done INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS invites (
   user_id TEXT NOT NULL,
   ig TEXT NOT NULL,

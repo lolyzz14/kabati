@@ -322,6 +322,33 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
     return json({ list: rows.results });
   }
 
+  // Help page: questions people couldn't find an answer to. Admin sees them and replies by email.
+  if (p === '/api/help/ask' && m === 'POST') {
+    const u = await currentUser(request, env);
+    const b = await request.json().catch(() => ({}));
+    const text = str(b.text, 1000);
+    if (text.length < 5) return json({ error: 'Type your question first.' }, 400);
+    if (u) {
+      const recent = await env.DB.prepare('SELECT COUNT(*) AS n FROM questions WHERE user_id = ? AND created_at > ?').bind(u.id, Date.now() - 86400000).first();
+      if (recent.n >= 10) return json({ error: 'You’ve sent a lot of questions today. We’ll answer those first.' }, 429);
+    }
+    await env.DB.prepare('INSERT INTO questions (user_id, email, text, created_at) VALUES (?, ?, ?, ?)').bind(u ? u.id : null, u ? u.email : str(b.email, 120), text, Date.now()).run();
+    return json({ ok: true });
+  }
+  if (p === '/api/admin/questions' && m === 'GET') {
+    const u = await currentUser(request, env);
+    if (!isAdmin(u)) return json({ error: 'Admins only.' }, 403);
+    const rows = await env.DB.prepare('SELECT * FROM questions WHERE done = 0 ORDER BY created_at DESC LIMIT 200').all();
+    return json({ list: rows.results });
+  }
+  if (p === '/api/admin/questions' && m === 'POST') {
+    const u = await currentUser(request, env);
+    if (!isAdmin(u)) return json({ error: 'Admins only.' }, 403);
+    const b = await request.json().catch(() => ({}));
+    await env.DB.prepare('UPDATE questions SET done = 1 WHERE id = ?').bind(Number(b.id)).run();
+    return json({ ok: true });
+  }
+
   // Admin: Instagram handles waiting to be checked.
   if (p === '/api/admin/ig' && m === 'GET') {
     const u = await currentUser(request, env);
