@@ -1,0 +1,22 @@
+from playwright.sync_api import sync_playwright
+errs=[]
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+    pg = b.new_page(viewport={'width':390,'height':844}); pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.goto('http://localhost:8787/'); pg.wait_for_timeout(1200)
+    def c(sel, n=0): pg.locator(sel).nth(n).click(); pg.wait_for_timeout(400)
+    c('[data-a=openMode]'); c('[data-a=signInOpen]'); pg.fill('#siemail','e1@x.com'); c('[data-a=siSend]'); pg.wait_for_timeout(500)
+    code=pg.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]; pg.fill('#sicode',code); c('[data-a=siVerify]'); pg.wait_for_timeout(1500)
+    r=pg.evaluate("fetch('/api/myshop',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'Fake',county:'Nairobi',place:'Fakeville'})}).then(async r=>[r.status,(await r.json()).error])")
+    print('fake place:', r)
+    c('[data-a=welcomeGo][data-v=seller]'); c('[data-a=shopKind][data-v=online]'); pg.fill('#shn','Edit Test')
+    pg.click('#shc'); pg.keyboard.type('juja',delay=40); pg.wait_for_timeout(300); c('[data-a=placePick]'); c('[data-a=shopOpen]'); pg.wait_for_timeout(900)
+    c('[data-a=spOpen]'); pg.wait_for_timeout(400)
+    print('edit box value:', pg.input_value('#spc'))
+    pg.fill('#spc',''); pg.click('#spc'); pg.keyboard.type('kahawa',delay=40); pg.wait_for_timeout(300)
+    print('opts:', [x.inner_text().replace('\n',' / ') for x in pg.locator('[data-a=placePick]').all()][:4])
+    pg.screenshot(path='/tmp/wd3.png')
+    c('[data-a=spSave]'); print('save unpicked:', pg.locator('.toast').inner_text())
+    c('[data-a=placePick]'); c('[data-a=spSave]'); pg.wait_for_timeout(900)
+    sh=pg.evaluate("fetch('/api/myshop').then(r=>r.json())")['shop']; print('after edit:', sh['city'], sh['place'], sh['cons'])
+    print('ERR',errs)

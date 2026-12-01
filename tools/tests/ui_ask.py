@@ -1,0 +1,25 @@
+from playwright.sync_api import sync_playwright
+errs=[]
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+    pg = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2).new_page()
+    pg.on('pageerror', lambda e: errs.append('PAGE ' + str(e)))
+    pg.goto('file:///home/claude/app/index.html'); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(700)
+    def c(sel, n=0): pg.locator(sel).nth(n).click(); pg.wait_for_timeout(350)
+    def toast(): return pg.locator('.toast').inner_text() if pg.locator('.toast').count() else None
+    c('[data-a=askAvail]'); print('confirm shown:', pg.locator('[data-a=askSend]').count())
+    c('[data-a=askCancel]'); print('cancelled:', pg.locator('[data-a=askAvail]').count())
+    c('[data-a=askAvail]'); pg.locator('[data-a=askSend]').scroll_into_view_if_needed(); pg.screenshot(path='/tmp/ask1.png')
+    c('[data-a=askSend]'); print(toast())
+    pg.wait_for_timeout(3300); print('reply on card:', pg.locator('text=Yes, still available ✓').count())
+    c('[data-a=next]'); c('[data-a=nav][data-v=alerts]'); print('in alerts:', pg.locator('text=/answered: /').count())
+    pg.screenshot(path='/tmp/ask2.png')
+    c('[data-a=viewItem]'); print('back on piece 1:', pg.locator('text=piece 1 of').count())
+    print('stamp:', pg.locator('text=/Answered /').first.inner_text()[:80])
+    st=pg.evaluate("Object.keys(localStorage)[0]")
+    pg.evaluate("k=>{var S=JSON.parse(localStorage.getItem(k));var id=Object.keys(S.asked)[0];S.asked[id].t=Date.now()-37*3600000;S.asked[id].q=Date.now()-38*3600000;localStorage.setItem(k,JSON.stringify(S));}", st); pg.reload(); pg.wait_for_timeout(600)
+    print('old answer:', pg.locator('text=/Answered /').first.inner_text(), '| ask again:', pg.locator('[data-a=askAgain]').count())
+    pg.evaluate("k=>{var S=JSON.parse(localStorage.getItem(k));var id=Object.keys(S.asked)[0];S.claimedSold[id]=true;localStorage.setItem(k,JSON.stringify(S));}", st); pg.reload(); pg.wait_for_timeout(600)
+    c('[data-a=nav][data-v=alerts]'); c('[data-a=viewItem]'); print('sold msg:', toast())
+    print('IG post link:', pg.locator('text=IG post').count())
+    print('ERR', errs)

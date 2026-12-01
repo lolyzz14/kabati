@@ -1,0 +1,38 @@
+from playwright.sync_api import sync_playwright
+errs=[]
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+    pg = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2).new_page()
+    pg.on('pageerror', lambda e: errs.append('PAGE ' + str(e)))
+    pg.goto('file:///home/claude/app/index.html'); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(700)
+    def c(sel, n=0): pg.locator(sel).nth(n).click(); pg.wait_for_timeout(350)
+    def toast(): return pg.locator('.toast').inner_text() if pg.locator('.toast').count() else None
+    def seller(): c('[data-a=openMode]'); c('[data-a=setMode][data-v=seller]'); c('[data-a=sNav][data-v=orders]')
+    def mk():
+        c('[data-a=rqNew]'); pg.fill('#rqb', 'njoki.s'); c('[data-a=rqPick]', 0)
+        c('[data-a=rqOpt][data-v=home]'); pg.locator('#rqd').type('300', delay=30); c('[data-a=rqCreate]')
+    seller(); mk(); c('[data-a=rqOpen]', 0)
+    seller(); print('opened tag:', pg.locator('text=Buyer opened it').count())
+    c('[data-a=rqCancel]', 0); print('ask:', pg.locator('text=may be paying right now').count())
+    pg.locator('text=may be paying right now').scroll_into_view_if_needed(); pg.screenshot(path='/tmp/l1.png')
+    c('[data-a=rqCancel]', 0); print('cancel:', toast())
+    pg.evaluate("1"); c('[data-a=openMode]'); c('[data-a=setMode][data-v=buyer]')
+    rid=pg.evaluate("Object.values(localStorage).map(JSON.parse)[0].preqs[0].id")
+    pg.evaluate("([a,v])=>{var b=document.createElement('button');b.dataset.a=a;b.dataset.v=v;document.body.appendChild(b);b.click();}",['rqOpen',rid]); pg.wait_for_timeout(400)
+    print('late box:', pg.locator('text=Already sent the money?').count())
+    pg.fill('textarea[data-in=lateIn]','TQX1234567 Confirmed. Ksh1,000.00 paid to MTUMBA QUEEN'); c('[data-a=lateSendBuyer]'); print(toast())
+    seller(); print('red card:', pg.locator('text=paid after this request').count())
+    pg.locator('text=paid after this request').scroll_into_view_if_needed(); pg.screenshot(path='/tmp/l2.png')
+    c('[data-a=lateSend]'); print('send:', toast())
+    # refund path
+    mk(); c('[data-a=rqCancel]', 0)
+    rid=pg.evaluate("Object.values(localStorage).map(JSON.parse)[0].preqs[0].id")
+    c('[data-a=openMode]'); c('[data-a=setMode][data-v=buyer]')
+    pg.evaluate("([a,v])=>{var b=document.createElement('button');b.dataset.a=a;b.dataset.v=v;document.body.appendChild(b);b.click();}",['rqOpen',rid]); pg.wait_for_timeout(400)
+    pg.fill('textarea[data-in=lateIn]','TQY7654321'); c('[data-a=lateSendBuyer]')
+    seller(); c('[data-a=lateRefund]'); print(toast())
+    c('[data-a=openMode]'); c('[data-a=setMode][data-v=buyer]')
+    pg.evaluate("([a,v])=>{var b=document.createElement('button');b.dataset.a=a;b.dataset.v=v;document.body.appendChild(b);b.click();}",['rqOpen',rid]); pg.wait_for_timeout(400)
+    c('[data-a=lateNot]'); print(toast())
+    c('[data-a=openMode]'); c('[data-a=setMode][data-v=admin]'); c('[data-a=aView][data-v=cases]'); print('admin case:', pg.locator('text=Paid, not sent or refunded').count())
+    print('ERR', errs)

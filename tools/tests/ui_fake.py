@@ -1,0 +1,28 @@
+from playwright.sync_api import sync_playwright
+errs=[]
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+    pg = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2).new_page()
+    pg.on('pageerror', lambda e: errs.append('PAGE ' + str(e)))
+    pg.goto('file:///home/claude/app/index.html'); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(700)
+    def c(sel, n=0): pg.locator(sel).nth(n).click(); pg.wait_for_timeout(350)
+    def toast(): return pg.locator('.toast').inner_text() if pg.locator('.toast').count() else None
+    c('[data-a=openMode]'); c('[data-a=setMode][data-v=seller]'); c('[data-a=sNav][data-v=orders]')
+    c('[data-a=rqNew]'); pg.fill('#rqb', 'njoki.s'); c('[data-a=rqPick]', 0)
+    c('[data-a=rqOpt][data-v=home]'); pg.locator('#rqd').type('300', delay=30); c('[data-a=rqCreate]')
+    c('[data-a=rqFake]', 0); print('fake:', toast())
+    c('[data-a=rqOpen]', 0)
+    print('warning:', pg.locator('text=already sent on this link').count())
+    pg.fill('#shname', 'Njoki S.'); pg.fill('#shphone', '0700 111 222'); pg.fill('#sharea', 'Ruaka'); pg.fill('#shspot', 'Joyland')
+    pg.fill('#mpc', 'TLM8Q2ZK7P'); c('[data-a=rqSend]'); print('blocked:', toast())
+    pg.locator('text=already sent on this link').scroll_into_view_if_needed(); pg.screenshot(path='/tmp/f1.png')
+    c('[data-a=fakeNo]'); print('no:', toast())
+    print('paused:', pg.locator('text=Don’t pay this shop for now').count(), '| form gone:', pg.locator('[data-a=rqSend]').count()==0)
+    pg.locator('text=Don’t pay this shop').scroll_into_view_if_needed(); pg.screenshot(path='/tmp/f3.png')
+    c('[data-a=openMode]'); c('[data-a=setMode][data-v=seller]'); c('[data-a=sNav][data-v=orders]')
+    print('seller flag:', pg.locator('text=Kabati flagged this link').count())
+    c('[data-a=openMode]'); c('[data-a=setMode][data-v=admin]'); c('[data-a=aView][data-v=cases]')
+    print('admin:', pg.locator('text=Fake payment report').count()); pg.screenshot(path='/tmp/f2.png')
+    c('[data-a=fakeDecide]'); print(toast())
+    print('req status:', pg.evaluate("Object.values(localStorage).map(JSON.parse)[0].preqs[0].status"))
+    print('ERR', errs)

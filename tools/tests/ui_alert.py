@@ -1,0 +1,15 @@
+from playwright.sync_api import sync_playwright
+errs=[]
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+    pg = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, has_touch=True, is_mobile=True).new_page()
+    pg.on('pageerror', lambda e: errs.append('PAGE ' + str(e)))
+    pg.goto('file:///home/claude/app/index.html'); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(700)
+    def c(sel, n=0):
+        pg.locator(sel).nth(n).click(); pg.wait_for_timeout(400)
+    c('[data-a=openMode]'); c('[data-a=setMode][data-v=seller]'); pg.wait_for_timeout(500)
+    pg.screenshot(path='/tmp/kabati-complaint-alert-home.png')
+    c('.tabbar [data-a=sNav][data-v=issues]'); pg.wait_for_timeout(500)
+    pg.screenshot(path='/tmp/kabati-complaint-alert-tab.png')
+    print(pg.locator('main').inner_text()[:300].replace('\n',' | '))
+    print('ERRORS', errs)

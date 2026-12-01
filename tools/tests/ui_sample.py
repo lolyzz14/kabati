@@ -1,0 +1,20 @@
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+    pg = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, has_touch=True, is_mobile=True).new_page()
+    pg.goto('file:///home/claude/app/index.html'); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(700)
+    pg.evaluate("navigator.clipboard && (navigator.clipboard.writeText = t => {window.__clip=t; return Promise.resolve();}); navigator.share=undefined")
+    def c(sel, n=0):
+        pg.locator(sel).nth(n).click(); pg.wait_for_timeout(400)
+    c('[data-a=openMode]'); c('[data-a=setMode][data-v=seller]'); c('.tabbar [data-a=sNav][data-v=orders]')
+    c('[data-a=rqNew]'); pg.fill('#rqb', 'njoki.s')
+    c('[data-a=rqPick]', 0); c('[data-a=rqPick]', 1)
+    pg.locator('input[data-in^="rq.p."]').first.fill('700'); pg.wait_for_timeout(200)
+    c('[data-a=rqOpt][data-v=home]'); pg.locator('#rqd').type('250', delay=30); pg.wait_for_timeout(400)
+    pg.locator('.sheet').evaluate("e=>e.scrollTop=e.scrollHeight"); pg.wait_for_timeout(300)
+    pg.screenshot(path='/tmp/kabati-request-1-seller-creates.png')
+    c('[data-a=rqCreate]'); pg.wait_for_timeout(300)
+    print('DM:', pg.evaluate("window.__clip||''"))
+    pg.locator('text=Waiting for payment').scroll_into_view_if_needed(); pg.screenshot(path='/tmp/kabati-request-2-seller-waiting.png')
+    c('[data-a=rqOpen]', 0); pg.wait_for_timeout(4500); pg.add_style_tag(content='.tabbar,.toast{display:none!important}')
+    pg.screenshot(path='/tmp/kabati-request-3-buyer-link.png', full_page=True)
