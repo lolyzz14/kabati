@@ -316,7 +316,7 @@ function placeBox(D,inKey,target,label,id){var picked=!!D.pick,res=picked?[]:plF
  else h+='<p class="tiny muted" style="margin:0">Then tap it in the list. Every ward in Kenya is here.</p>';
  return h+'</div>';}
 function plPickFrom(v){var n=Number(v);if(n<0){var ci=-1-n;return {n:COUNTIES[ci],c:ci,cons:'',k:'c'};}var p=PLACES[n];return p?{n:p[0],c:p[1],cons:p[2],k:p[3]}:null;}
-var KBUILD='02 Dec 07:55';var REAL=true,REALOK=false,MY=null,MYLOADED=false,FULL={},SHOPDRAFT={ig:'',name:'',city:'',pick:null,area:'',wa:'',waC:'KE'},SHOPBUSY=false;
+var KBUILD='02 Dec 09:27';var REAL=true,REALOK=false,MY=null,MYLOADED=false,FULL={},SHOPDRAFT={ig:'',name:'',city:'',pick:null,area:'',wa:'',waC:'KE'},SHOPBUSY=false;
 function api(path,opts){opts=opts||{};opts.credentials='same-origin';if(opts.body&&typeof opts.body!=='string'&&!(opts.body instanceof Blob)){opts.headers=Object.assign({'content-type':'application/json'},opts.headers||{});opts.body=JSON.stringify(opts.body);}return fetch(path,opts).then(function(r){return r.json().catch(function(){return {};}).then(function(d){if(!r.ok)throw new Error(d.error||'Something went wrong. Please try again.');return d;});});}
 function realShop(sh){return {handle:sh.ig?'@'+sh.ig:(sh.name||sh.handle),name:sh.name,code:sh.code,since:String(sh.since),area:sh.area||'',location:(function(){var lb=sh.place&&sh.place!==sh.city?sh.place+', '+sh.city:sh.city;return sh.stall?[sh.location,sh.area&&sh.area!==sh.place?sh.area:'',lb].filter(Boolean).join(', '):(lb?'Online only · sends from '+lb:'');})(),igName:sh.ig||'',switched:sh.switched||null,waNum:sh.wa||'',waOk:!!sh.waOk,hours:sh.hours||'',landmark:sh.landmark||'',deliv:[],delivery:'',buyers:0,back:0,sales:0,level:'New',stall:!!sh.stall,ig:!!sh.ig,wa:!!sh.wa,waNum:sh.wa||'',reviewsOn:true,reviews:[],real:true};}
 function realMeta(sh){return {city:sh.place&&sh.place!==sh.city?sh.place+', '+sh.city:(sh.city||'Nairobi'),days:sh.days||['mon','tue','wed','thu','fri','sat'],cutoff:sh.cutoff||'',showArea:!!sh.stall&&sh.showArea!==false,logo:sh.logo||'',col:'#1A1410'};}
@@ -1173,24 +1173,28 @@ function tplSheet(){var t=TPL.t,h='<p class="serif" style="margin:0 44px 4px 0;f
  return h;}
 
 // ---- Bales: what a bale cost, the pieces from it, and whether it has made its money back
-var BALES={state:'',list:[],current:null},BALED=null,BALEV=null;
+var BALES={state:'',list:[],current:null,pro:true},BALED=null,BALEV=null;
 var GRADES=['Grade A','Grade B','Cream','Mixed'];
-function loadBales(){if(!MY)return Promise.resolve();BALES.state='loading';return api('/api/bales').then(function(d){BALES.list=d.bales||[];BALES.current=d.current;BALES.state='ok';render();}).catch(function(){BALES.state='err';});}
+function loadBales(){if(!MY)return Promise.resolve();BALES.state='loading';return api('/api/bales').then(function(d){BALES.list=d.bales||[];BALES.current=d.current;BALES.pro=d.pro!==false;BALES.state='ok';render();}).catch(function(){BALES.state='err';});}
+// Stage 6b: full bale numbers are Pro. Free shops keep the money-back bar for their current bale.
+function baleProCheck(){if(BALES.state==='ok'&&typeof PLN!=='undefined'&&PLN.d&&BALES.pro!==isPro())BALES.state='';}
+function baleProNote(){var tried=!!S.proTrialUsed;return '<div class="card stack" style="gap:8px;background:var(--sand);border:none"><p style="margin:0;font-weight:800">📊 See all your bale numbers with Pro</p><p class="small" style="margin:0;line-height:1.5">How many more to sell to get your money back, how fast it’s selling, best sizes and types, past bales, and bale vs bale.</p><p class="tiny muted" style="margin:0;line-height:1.5">Keep linking pieces to your bales. Your numbers are saved, so they’re all there when you move to Pro.</p><button class="pill sm dark" style="align-self:flex-start" data-a="baleGoPro">'+(tried?'Get Pro':'Try Pro free for 1 month')+'</button></div>';}
 function baleById(id){return BALES.list.filter(function(b){return b.id===id;})[0];}
 function baleBar(st){var pc=Math.max(0,Math.min(100,st.back||0));return '<div style="height:12px;border-radius:99px;background:var(--line);overflow:hidden"><div style="height:100%;width:'+pc+'%;background:'+((st.back||0)>=100?'#1F7A4D':'var(--ink)')+'"></div></div>';}
 function baleLine(st){return (st.back||0)>=100?'<strong style="color:#1F7A4D">Money back ✓</strong> · profit '+ksh(st.profit):'<strong>'+ksh(st.revenue)+'</strong> of '+ksh(st.cost)+' back ('+(st.back||0)+'%)';}
-function baleHomeCard(){if(!BALES.state)setTimeout(loadBales,0);if(BALES.state!=='ok')return '';var b=baleById(BALES.current);
+function baleHomeCard(){baleProCheck();if(!BALES.state)setTimeout(loadBales,0);if(BALES.state!=='ok')return '';var b=baleById(BALES.current);
  if(!BALES.list.length)return '<div class="card stack" style="gap:8px"><p style="margin:0;font-weight:800">📦 Track your bales</p><p class="small muted" style="margin:0;line-height:1.5">Open a bale with what it cost. Pieces you add after that are linked to it, and you’ll see if it’s made its money back.</p><button class="pill sm dark" style="align-self:flex-start" data-a="baleNew">Open a bale</button></div>';
  if(!b)return '<div class="card stack" style="gap:8px"><p style="margin:0;font-weight:800">📦 No bale open</p><p class="small muted" style="margin:0;line-height:1.5">New pieces aren’t linked to a bale. Open one when you start a new bale.</p><div class="row" style="gap:8px"><button class="pill sm dark" data-a="baleNew">Open a bale</button><button class="pill sm" data-a="balesOpen">See your bales</button></div></div>';
- var st=b.stats;return '<button data-a="balesOpen" class="card stack" style="gap:8px;width:100%;text-align:left;border:1.5px solid var(--line);color:var(--ink)"><span class="row" style="justify-content:space-between;align-items:baseline"><strong>📦 '+esc(b.name)+'</strong><span class="tiny muted">Current bale · day '+st.daysOpen+'</span></span>'+baleBar(st)+'<span class="small">'+baleLine(st)+'</span><span class="tiny muted">'+st.sold+' of '+st.listed+' pieces sold · See bale numbers ›</span></button>';}
+ var st=b.stats;return '<button data-a="balesOpen" class="card stack" style="gap:8px;width:100%;text-align:left;border:1.5px solid var(--line);color:var(--ink)"><span class="row" style="justify-content:space-between;align-items:baseline"><strong>📦 '+esc(b.name)+'</strong><span class="tiny muted">Current bale · day '+st.daysOpen+'</span></span>'+baleBar(st)+'<span class="small">'+baleLine(st)+'</span><span class="tiny muted">'+st.sold+' of '+st.listed+' pieces sold · '+(BALES.pro?'See bale numbers ›':'More numbers with Pro ›')+'</span></button>';}
 function baleTile(big,label,sub){return '<div class="card stack" style="gap:2px;padding:12px;flex:1 1 140px;min-width:140px"><span class="tiny muted">'+label+'</span><strong style="font-size:18px;line-height:1.25">'+big+'</strong>'+(sub?'<span class="tiny muted" style="line-height:1.4">'+sub+'</span>':'')+'</div>';}
 var CATNAME={dress:'Dresses',top:'Tops',bottom:'Trousers',outer:'Jackets',knit:'Knits',skirt:'Skirts',shorts:'Shorts',shoes:'Shoes',bag:'Bags',acc:'Accessories',pillow:'Cushions',home:'Home',vase:'Vases',other:'Other'};
-function balesSheet(){var h='<p class="serif" style="margin:0 44px 8px 0;font-size:24px;font-weight:800">Your bales</p>';
+function balesSheet(){baleProCheck();var h='<p class="serif" style="margin:0 44px 8px 0;font-size:24px;font-weight:800">Your bales</p>';
  if(BALES.state!=='ok'){if(!BALES.state)setTimeout(loadBales,0);return h+'<p class="small muted">Loading…</p>';}
  if(!BALES.list.length)return h+'<p class="small muted">No bales yet.</p><button class="pill dark" data-a="baleNew">Open a bale</button>';
  var b=baleById(BALEV)||baleById(BALES.current)||BALES.list[0],st=b.stats;BALEV=b.id;
  h+='<div class="row" style="gap:6px;margin-bottom:12px">'+BALES.list.map(function(x){return chip(x.id===b.id,x.name+(x.id===BALES.current?' ●':x.closed?' (closed)':''),'baleView',String(x.id));}).join('')+'</div>';
  h+='<div class="stack" style="gap:6px;margin-bottom:12px"><p style="margin:0;font-size:20px;font-weight:800">'+esc(b.name)+(b.id===BALES.current?' <span class="tiny" style="font-weight:700;color:#1F7A4D">CURRENT</span>':'')+'</p><p class="small muted" style="margin:0">'+esc([b.type,b.grade,b.supplier?'from '+b.supplier:'',b.kg?b.kg+' kg':''].filter(Boolean).join(' · ')||'No details yet')+' · opened '+esc(b.opened)+'</p></div>';
+ if(!BALES.pro)return h+balesFree(b,st);
  h+='<div class="card stack" style="gap:8px;margin-bottom:10px">'+baleBar(st)+'<p style="margin:0">'+baleLine(st)+'</p><p class="tiny muted" style="margin:0">Cost: '+ksh(b.cost)+(b.extra?' + '+ksh(b.extra)+' other costs':'')+'</p></div>';
  var be=(st.back||0)>=100?'Done ✓':st.toBreakEven?'Sell about '+st.toBreakEven+' more':'—';
  h+='<div class="row" style="gap:8px;flex-wrap:wrap;align-items:stretch">';
@@ -1212,6 +1216,9 @@ function balesSheet(){var h='<p class="serif" style="margin:0 44px 8px 0;font-si
   var by=function(key,title){var m={};BALES.list.forEach(function(x){var k=x[key];if(!k)return;var g=m[k]=m[k]||{n:0,back:0,profit:0};g.n++;g.back+=x.stats.back||0;g.profit+=x.stats.profit;});var ks=Object.keys(m);if(ks.length<2)return '';return '<p class="small" style="margin:10px 0 4px;font-weight:800">By '+title+'</p>'+ks.sort(function(a,c){return m[c].profit-m[a].profit;}).map(function(k){var g=m[k];return '<p class="small" style="margin:0 0 4px">'+esc(k)+': '+g.n+(g.n===1?' bale':' bales')+' · '+Math.round(g.back/g.n)+'% back on average · '+ksh(g.profit)+' profit</p>';}).join('');};
   h+=by('supplier','supplier')+by('grade','grade')+by('type','what’s in it');}
  return h;}
+function baleButtons(b){return '<div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><button class="pill sm" data-a="baleEdit" data-v="'+b.id+'">Edit bale</button>'+(b.id!==BALES.current&&!b.closed?'<button class="pill sm" data-a="baleCurrent" data-v="'+b.id+'">Make it the current bale</button>':'')+(!b.closed?'<button class="pill sm" data-a="baleClose" data-v="'+b.id+'">Close bale</button>':'<button class="pill sm" data-a="baleReopen" data-v="'+b.id+'">Reopen</button>')+'<button class="pill sm dark" data-a="baleNew">Open a new bale</button></div>';}
+function balesFree(b,st){var h=st?'<div class="card stack" style="gap:8px;margin-bottom:10px">'+baleBar(st)+'<p style="margin:0">'+baleLine(st)+'</p><p class="tiny muted" style="margin:0">'+st.sold+' of '+st.listed+' pieces sold · day '+st.daysOpen+' · cost: '+ksh(b.cost)+(b.extra?' + '+ksh(b.extra)+' other costs':'')+'</p></div>':'<div class="card" style="margin-bottom:10px"><p class="small" style="margin:0;line-height:1.5">'+(b.closed?'Numbers for past bales are on Pro.':'On Free you see the money-back bar for your current bale. Make this the current bale to see it.')+'</p></div>';
+ return h+baleProNote()+baleButtons(b);}
 function baleField(id,key,label,ph,type){return '<div class="stack" style="gap:6px"><label class="lbl" for="'+id+'" style="margin:0">'+label+'</label><input id="'+id+'" type="'+(type||'text')+'"'+(type==='number'?' inputmode="numeric"':'')+' data-in="bale.'+key+'" value="'+esc(BALED[key]==null?'':BALED[key])+'" placeholder="'+esc(ph)+'" style="width:100%;box-sizing:border-box;font-size:16px;border:2px solid var(--ink);border-radius:12px;padding:12px;background:var(--card);color:var(--ink)"></div>';}
 function baleFormSheet(){var D=BALED,edit=!!D.id,h='<p class="serif" style="margin:0 44px 4px 0;font-size:24px;font-weight:800">'+(edit?'Edit '+esc(D.name0||'bale'):'Open a bale')+'</p><p class="small muted" style="margin:0 0 12px;line-height:1.5">'+(edit?'Change anything that’s wrong.':'Pieces you add from now on are linked to this bale. Only you see these numbers.')+'</p><div class="stack" style="gap:12px">';
  h+=baleField('bn','name','Bale name (optional)',edit?'':'We’ll call it B-'+String(BALES.list.length+1).padStart(2,'0'));
@@ -1225,6 +1232,7 @@ function baleFormSheet(){var D=BALED,edit=!!D.id,h='<p class="serif" style="marg
  return h+'</div><button class="pill dark" style="width:100%;margin-top:16px;min-height:52px" data-a="baleSave">'+(edit?'Save changes':'Open this bale')+'</button>';}
 function baleAddPicker(F){if(!BALES.list.length)return '';var open=BALES.list.filter(function(b){return !b.closed;});var cur=F.bale!==undefined?F.bale:BALES.current;
  return '<div class="stack" style="gap:6px"><span class="lbl" style="margin:0">Which bale are these from?</span><div class="row" style="gap:6px">'+open.map(function(b){return chip(cur===b.id,'📦 '+b.name,'addBale',String(b.id));}).join('')+chip(!cur,'No bale','addBale','0')+'</div></div>';}
+
 
 // ---- Help: questions and answers, with a button that goes straight there, and a way to ask
 var HELP={q:'',open:-1,ask:'',sent:false};
@@ -2467,6 +2475,7 @@ var A={
  helpAgain:function(){HELP.sent=false;render();},
  admQDone:function(v){api('/api/admin/questions',{method:'POST',body:{id:Number(v)}}).then(function(){admLoad();}).catch(function(e){say(e.message);});},
  balesOpen:function(){BALEV=null;S.sheet='bales';loadBales();render();},
+ baleGoPro:function(){S.sheet=null;A.openPlan();},
  spKind:function(v){if(!S.spDraft)return;S.spDraft.stall=v==='stall';if(S.spDraft.stall&&!S.spDraft.stall0)S.spDraft.showArea=true;render();},
  baleView:function(v){BALEV=Number(v);render();},
  baleNew:function(){BALED={opened:new Date(Date.now()+3*3600000).toISOString().slice(0,10),grade:''};S.sheet='baleForm';render();},

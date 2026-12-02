@@ -8,3 +8,4 @@ Stage 5 tests: `tests/api_trust.py`, then `tests/ui_trust_cf.py` and `tests/ui_t
 
 Stage 6a (Plans): front end in `parts/plans.js`, server in `src/plans.js`. Test: `tests/api_plans.py` (start wrangler with `--test-scheduled` too, so the test can run the 7am reminders).
 M-Pesa prompt for Pro (Daraja STK push) is in `src/plans.js`. It turns on when the MPESA_* settings are in Cloudflare. For local tests add `--var MPESA_ENV:fake --var MPESA_CB:testcb` (no network; phones ending 0000 cancel).
+Stage 6b (Bales move to Pro): free shops open bales and link pieces but only get the money-back bar for the current bale, plus an upgrade note; Pro sees everything (`src/bales.js` uses `isPro` from `src/plans.js`; front end in `parts/bales.js`). Test: `tests/api_bales_pro.py`. (`tests/ui_bale.py` is from before 6b and expects a Pro shop.)

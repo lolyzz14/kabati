@@ -321,6 +321,7 @@ rep(" copyIgCode:function(){", r""" inviteShare:function(){shareText(igInvite())
  helpAgain:function(){HELP.sent=false;render();},
  admQDone:function(v){api('/api/admin/questions',{method:'POST',body:{id:Number(v)}}).then(function(){admLoad();}).catch(function(e){say(e.message);});},
  balesOpen:function(){BALEV=null;S.sheet='bales';loadBales();render();},
+ baleGoPro:function(){S.sheet=null;A.openPlan();},
  spKind:function(v){if(!S.spDraft)return;S.spDraft.stall=v==='stall';if(S.spDraft.stall&&!S.spDraft.stall0)S.spDraft.showArea=true;render();},
  baleView:function(v){BALEV=Number(v);render();},
  baleNew:function(){BALED={opened:new Date(Date.now()+3*3600000).toISOString().slice(0,10),grade:''};S.sheet='baleForm';render();},

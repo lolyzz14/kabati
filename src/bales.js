@@ -1,5 +1,6 @@
 // Bales: a seller opens a bale (what it cost, when, what's in it), pieces added after that are linked to it,
 // and Kabati shows whether the bale has made its money back.
+import { isPro } from './plans.js';
 const DAY = 86400000;
 const str = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
 const num = (v, max) => { const x = Math.round(Number(v)); return x >= 0 && x <= max ? x : 0; };
@@ -66,6 +67,9 @@ export function baleStats(d, items, now) {
   };
 }
 
+// What a free shop sees: the money-back bar for its current bale.
+export const freeStats = st => ({ cost: st.cost, revenue: st.revenue, profit: st.profit, back: st.back, sold: st.sold, listed: st.listed, daysOpen: st.daysOpen, locked: true });
+
 export async function baleRoutes(request, env, url, { currentUser, json, myShop }) {
   const p = url.pathname, m = request.method;
   if (!p.startsWith('/api/bales')) return null;
@@ -82,11 +86,16 @@ export async function baleRoutes(request, env, url, { currentUser, json, myShop 
     const now = Date.now();
     const cur = (await env.DB.prepare('SELECT data FROM shops WHERE id = ?').bind(shop.id).first());
     const current = parse(cur.data, {}).curBale || null;
+    // Stage 6b: full bale numbers are Pro. Free shops still open bales and link pieces (so the numbers are
+    // complete if they move to Pro), but only see the money-back bar for their current bale. Nothing is deleted.
+    const pro = await isPro(env, shop.id);
     return json({
-      current,
+      current, pro,
       bales: bales.map(b => {
         const d = parse(b.data, {});
-        return { id: b.id, name: b.name, ...d, stats: baleStats(d, items.filter(it => it.d.bale === b.id), now) };
+        const st = baleStats(d, items.filter(it => it.d.bale === b.id), now);
+        const stats = pro ? st : b.id === current ? freeStats(st) : null;
+        return { id: b.id, name: b.name, ...d, stats };
       }),
     });
   };
