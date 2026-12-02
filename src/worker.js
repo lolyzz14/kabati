@@ -8,7 +8,7 @@ import { baleRoutes } from './bales.js';
 import { buyerRoutes, sendRoundups, onFreeAgain } from './buyers.js';
 import { orderRoutes, sweepHolds } from './orders.js';
 import { trustRoutes, refreshTrust } from './trust.js';
-import { planRoutes, planReminders, stkCallback } from './plans.js';
+import { planRoutes, planReminders, stkCallback, c2bRoutes, planSweep } from './plans.js';
 
 const SESSION_DAYS = 90;
 const CODE_MINUTES = 10;
@@ -32,6 +32,8 @@ export default {
   // 7pm round-up and 7am catch-up (Nairobi time), from the cron triggers in wrangler.jsonc.
   async scheduled(event, env, ctx) {
     await migrate(env);
+    // Every 15 minutes: only the Pro payment-code check.
+    if (event.cron === '*/15 * * * *') { ctx.waitUntil(planSweep(env)); return; }
     ctx.waitUntil(sendRoundups(env, event.cron === '0 4 * * *' ? 'morning' : 'evening'));
     ctx.waitUntil(refreshTrust(env, true));
     ctx.waitUntil(planReminders(env));
@@ -263,6 +265,7 @@ async function api(request, env, url, ctx) {
     if (shop) await onFreeAgain(env, shop, { id: 100000 + row.rid, rid: row.rid, name: row.name }, wait);
   };
   const stkRes = await stkCallback(request, env, url, json); if (stkRes) return stkRes;
+  const c2bRes = await c2bRoutes(request, env, url, json); if (c2bRes) return c2bRes;
   const planRes = await planRoutes(request, env, url, { currentUser, json, wait, myShop, isAdmin: u => !!u && adminEmails(env).includes(u.email) }); if (planRes) return planRes;
   const trustRes = await trustRoutes(request, env, url, { currentUser, json, wait, myShop, isAdmin: u => !!u && adminEmails(env).includes(u.email) }); if (trustRes) return trustRes;
   const orderRes = await orderRoutes(request, env, url, { currentUser, json, wait, myShop, onFree, isAdmin: u => !!u && adminEmails(env).includes(u.email) }); if (orderRes) return orderRes;

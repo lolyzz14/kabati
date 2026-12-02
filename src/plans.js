@@ -28,7 +28,7 @@ const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00:00Z') - new Date(
 const pretty = iso => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 async function periodsOf(env, shopId) {
-  return (await env.DB.prepare("SELECT * FROM pro_periods WHERE shop_id = ? AND status != 'rejected' ORDER BY start, id").bind(shopId).all()).results;
+  return (await env.DB.prepare("SELECT * FROM pro_periods WHERE shop_id = ? AND status IN ('ok','pending') ORDER BY start, id").bind(shopId).all()).results;
 }
 
 // Where a shop stands: 'none' | 'active' | 'soon' (7 days or less) | 'grace' (ended, still working) | 'ended'.
@@ -48,19 +48,23 @@ export function standing(periods, t = today()) {
 // For other parts of the server (e.g. bales moving to Pro in 6b).
 export async function isPro(env, shopId) { return standing(await periodsOf(env, shopId)).pro; }
 
-function planOut(shop, periods, till) {
+async function planFor(env, shop, till) {
+  const waiting = (await env.DB.prepare("SELECT * FROM pro_periods WHERE shop_id = ? AND status = 'waiting' ORDER BY created_at").bind(shop.id).all()).results;
+  return planOut(shop, await periodsOf(env, shop.id), till, waiting);
+}
+function planOut(shop, periods, till, waiting = []) {
   const t = today(), S = standing(periods, t), sd = parse(shop.data, {});
   const c = S.cur;
   const plan = c ? { type: c.type || 'month', start: c.start, end: c.end_at || null, renew: c.kind === 'paid' && sd.proRenew !== false, trial: c.kind === 'trial', gift: c.kind === 'gift', reason: c.kind === 'gift' ? 'From Kabati' : '' } : null;
   let queued = null;
   if (S.future.length) { const f = S.future[S.future.length - 1]; queued = { type: f.type || 'month', start: S.future[0].start, end: S.lastEnd || f.end_at, gift: f.kind === 'gift' }; }
-  const pending = periods.filter(p => p.kind === 'paid' && p.status === 'pending').map(p => ({ id: p.id, mpesa: p.mpesa, amount: p.amount, at: p.created_at }));
+  const pending = periods.filter(p => p.kind === 'paid' && p.status === 'pending').concat(waiting).map(p => ({ id: p.id, mpesa: p.mpesa, amount: p.amount, at: p.created_at, status: p.status, flag: p.reason === 'notfound' }));
   const ended = S.state === 'ended' ? periods.reduce((m, p) => (p.end_at && p.end_at > m ? p.end_at : m), '') : null;
   return {
     state: S.state, plan, queued, pending, endedOn: ended, renew: sd.proRenew !== false,
     trialUsed: periods.some(p => p.kind === 'trial' || p.kind === 'paid'),
     prices: PRICES, grace: GRACE, till: till && till.num ? till : null, today: t,
-    stk: STK_ON, phone: sd.proPhone || (sd.pay && sd.pay.num) || '',
+    stk: STK_ON, auto: STK_ON, phone: sd.proPhone || (sd.pay && sd.pay.num) || '',
   };
 }
 
@@ -110,14 +114,15 @@ async function darajaToken(env) {
   return TOKEN.v;
 }
 function stamp() { return new Date(Date.now() + 3 * 3600000).toISOString().replace(/\D/g, '').slice(0, 14); }
-async function daraja(env, path, body) {
+async function daraja(env, path, body, raw) {
   if (env.MPESA_ENV === 'fake') {
+    if (raw) return { ResponseCode: '0', ResponseDescription: 'Success' };
     if (path.includes('processrequest')) return { ResponseCode: '0', CheckoutRequestID: 'ws_CO_FAKE' + Date.now() + Math.floor(Math.random() * 1000), MerchantRequestID: 'm' + Date.now() };
     const f = String(body.CheckoutRequestID || '');
     return { ResultCode: f.includes('CANCEL') ? '1032' : '0', ResultDesc: f.includes('CANCEL') ? 'Request cancelled by user' : 'The service request is processed successfully.' };
   }
   const ts = stamp(), pw = btoa(env.MPESA_SHORTCODE + env.MPESA_PASSKEY + ts);
-  const r = await fetch(darajaBase(env) + path, { method: 'POST', headers: { Authorization: 'Bearer ' + await darajaToken(env), 'content-type': 'application/json' }, body: JSON.stringify({ BusinessShortCode: env.MPESA_SHORTCODE, Password: pw, Timestamp: ts, ...body }) });
+  const r = await fetch(darajaBase(env) + path, { method: 'POST', headers: { Authorization: 'Bearer ' + await darajaToken(env), 'content-type': 'application/json' }, body: JSON.stringify(raw ? body : { BusinessShortCode: env.MPESA_SHORTCODE, Password: pw, Timestamp: ts, ...body }) });
   return r.json().catch(() => ({}));
 }
 // ResultCode meanings from Safaricom, in plain words for sellers.
@@ -142,6 +147,7 @@ async function stkSettle(env, row, cb) {
   // Paid. Claim the row first so a callback and a status check can't both add Pro.
   const claim = await env.DB.prepare("UPDATE pro_stk SET status = 'paid', mpesa = ?, result = 'paid' WHERE id = ? AND status = 'waiting'").bind(cb && cb.receipt || null, row.id).run();
   if (claim.meta && claim.meta.changes === 0) return env.DB.prepare('SELECT * FROM pro_stk WHERE id = ?').bind(row.id).first();
+  if (cb && cb.receipt) await env.DB.prepare('UPDATE mpesa_c2b SET used = -1 WHERE trans_id = ? AND used IS NULL').bind(cb.receipt).run();
   const amt = cb && cb.amount ? Number(cb.amount) : row.amount;
   await addPaid(env, row.shop_id, row.type, cb && cb.receipt || null, amt >= PRICES[row.type] ? 'ok' : 'pending', { amt, to: 'M-Pesa prompt', phone: row.phone });
   const shop = await env.DB.prepare('SELECT owner_id FROM shops WHERE id = ?').bind(row.shop_id).first();
@@ -151,7 +157,7 @@ async function stkSettle(env, row, cb) {
 // Safaricom calls this when the seller answers the prompt. The link has a secret word in it,
 // and we still double-check with Safaricom before giving Pro.
 export async function stkCallback(request, env, url, json) {
-  const m = url.pathname.match(/^\/api\/mpesa\/stk\/([^/]+)$/);
+  const m = url.pathname.match(/^\/api\/(?:mpesa|pay)\/stk\/([^/]+)$/);
   if (!m || request.method !== 'POST') return null;
   if (!env.MPESA_CB || m[1] !== env.MPESA_CB) return json({ ResultCode: 1, ResultDesc: 'Rejected' }, 403);
   const b = await request.json().catch(() => ({}));
@@ -161,6 +167,77 @@ export async function stkCallback(request, env, url, json) {
   const row = await env.DB.prepare('SELECT * FROM pro_stk WHERE checkout = ?').bind(String(cb.CheckoutRequestID)).first();
   if (row) await stkSettle(env, row, { receipt: items.MpesaReceiptNumber ? String(items.MpesaReceiptNumber).slice(0, 12) : null, amount: items.Amount });
   return json({ ResultCode: 0, ResultDesc: 'Accepted' });
+}
+
+// ---------- Matching typed M-Pesa codes to payments (Safaricom Daraja C2B) ----------
+// Once the Till is connected (Admin → Pro → "Connect Till to Kabati"), Safaricom tells Kabati about every
+// payment into the Till. A seller only types the 10-character code: if it matches a payment for the right
+// amount, Pro starts; a short payment is refused; a code with no payment after 30 minutes is flagged.
+// Until then (no Safaricom keys), codes work the old way: Pro starts straight away and the admin checks.
+async function confirmPaid(env, row, by) {
+  // Starts after whatever Pro is running now.
+  const P = await periodsOf(env, row.shop_id), S = standing(P), t = today();
+  const start = row.status === 'waiting' ? (S.lastEnd && S.lastEnd >= addDays(t, -GRACE) ? S.lastEnd : t) : row.start;
+  const r = await env.DB.prepare("UPDATE pro_periods SET status = 'ok', start = ?, end_at = ?, reason = NULL, decided_at = ? WHERE id = ? AND status IN ('waiting','pending')")
+    .bind(start, addPeriod(start, row.type), Date.now(), row.id).run();
+  if (!r.meta || r.meta.changes) await env.DB.prepare("UPDATE shops SET data = json_set(data, '$.proRenew', json('true')) WHERE id = ?").bind(row.shop_id).run();
+  return start;
+}
+async function matchCode(env, row) {
+  if (!row || row.status !== 'waiting' || !row.mpesa) return false;
+  const pay = await env.DB.prepare('SELECT * FROM mpesa_c2b WHERE trans_id = ?').bind(row.mpesa).first();
+  if (!pay) return false;
+  const claim = await env.DB.prepare('UPDATE mpesa_c2b SET used = ? WHERE trans_id = ? AND used IS NULL').bind(row.id, pay.trans_id).run();
+  if (claim.meta && claim.meta.changes === 0) return false;
+  const shop = await env.DB.prepare('SELECT owner_id, handle FROM shops WHERE id = ?').bind(row.shop_id).first();
+  if (Number(pay.amount) < PRICES[row.type]) {
+    await env.DB.prepare("UPDATE pro_periods SET status = 'rejected', reason = 'short', amount = ?, decided_at = ? WHERE id = ?").bind(Math.round(pay.amount), Date.now(), row.id).run();
+    await logAdd(env, `Short payment: @${shop && shop.handle} paid KSh ${fmt(pay.amount)} for ${WORD[row.type]} Pro · ${row.mpesa}`);
+    if (shop) await note(env, shop.owner_id, { type: 'pro', force: true, instant: true, url: '/?plan=1', text: `Payment ${row.mpesa} was KSh ${fmt(pay.amount)}, but ${WORD[row.type]} Pro is KSh ${fmt(PRICES[row.type])}. Message Kabati to sort it out.` });
+    return true;
+  }
+  await confirmPaid(env, row);
+  if (shop) await note(env, shop.owner_id, { type: 'pro', force: true, instant: true, url: '/?plan=1', text: `Payment received ✓ Your ${WORD[row.type]} Pro is on (M-Pesa ${row.mpesa}).` });
+  return true;
+}
+// Safaricom calls these. The link has a secret word, and the path avoids words Safaricom doesn't allow in links ("mpesa").
+async function sha256(t) { const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(t))); return [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+export async function c2bRoutes(request, env, url, json) {
+  const m = url.pathname.match(/^\/api\/pay\/c2b\/([^/]+)\/(confirm|validate)$/);
+  if (!m || request.method !== 'POST') return null;
+  if (!env.MPESA_CB || m[1] !== env.MPESA_CB) return json({ ResultCode: 'C2B00016', ResultDesc: 'Rejected' }, 403);
+  if (m[2] === 'validate') return json({ ResultCode: '0', ResultDesc: 'Accepted' });
+  const b = await request.json().catch(() => ({}));
+  const id = String(b.TransID || '').toUpperCase().slice(0, 12);
+  if (!/^[A-Z0-9]{10}$/.test(id)) return json({ ResultCode: '0', ResultDesc: 'Accepted' });
+  const name = [b.FirstName, b.MiddleName, b.LastName].filter(Boolean).join(' ').slice(0, 80);
+  await env.DB.prepare('INSERT OR IGNORE INTO mpesa_c2b (trans_id, amount, name, shortcode, at) VALUES (?, ?, ?, ?, ?)')
+    .bind(id, Number(b.TransAmount) || 0, name, String(b.BusinessShortCode || '').slice(0, 12), Date.now()).run();
+  const row = await env.DB.prepare("SELECT * FROM pro_periods WHERE mpesa = ? AND status = 'waiting'").bind(id).first();
+  if (row) await matchCode(env, row);
+  else {
+    // A payment from the M-Pesa prompt whose code we never got: attach this code to it.
+    // Only when the same phone paid (Safaricom sends the number, or a SHA-256 of it) for the same amount in the last 10 minutes.
+    const ph = String(b.MSISDN || '').toLowerCase();
+    const ks = ph ? (await env.DB.prepare("SELECT * FROM pro_stk WHERE status = 'paid' AND mpesa IS NULL AND amount = ? AND created_at > ? ORDER BY created_at DESC").bind(Number(b.TransAmount) || 0, Date.now() - 600000).all()).results : [];
+    let k = null;
+    for (const x of ks) { if (ph === x.phone || ph === await sha256(x.phone)) { k = x; break; } }
+    if (k) {
+      await env.DB.prepare('UPDATE mpesa_c2b SET used = -1 WHERE trans_id = ? AND used IS NULL').bind(id).run();
+      await env.DB.prepare('UPDATE pro_stk SET mpesa = ? WHERE id = ?').bind(id, k.id).run();
+      await env.DB.prepare("UPDATE pro_periods SET mpesa = ? WHERE id = (SELECT id FROM pro_periods WHERE shop_id = ? AND kind = 'paid' AND mpesa IS NULL ORDER BY created_at DESC LIMIT 1)").bind(id, k.shop_id).run();
+    }
+  }
+  return json({ ResultCode: '0', ResultDesc: 'Accepted' });
+}
+// Every 15 minutes: codes still not matched after 30 minutes are flagged (seller told once, admin sees it at the top).
+export async function planSweep(env) {
+  const rows = (await env.DB.prepare("SELECT p.*, s.owner_id FROM pro_periods p JOIN shops s ON s.id = p.shop_id WHERE p.status = 'waiting' AND p.reason IS NULL AND p.created_at < ?").bind(Date.now() - 30 * 60000).all()).results;
+  for (const r of rows) {
+    if (await matchCode(env, r)) continue;
+    await env.DB.prepare("UPDATE pro_periods SET reason = 'notfound' WHERE id = ? AND status = 'waiting'").bind(r.id).run();
+    await note(env, r.owner_id, { type: 'pro', force: true, instant: true, url: '/?plan=1', text: `We can’t find payment ${r.mpesa} yet. Check the code in your M-Pesa messages. If it’s right, Kabati will check it for you.` });
+  }
 }
 
 async function tillOf(env) { return parse((await env.DB.prepare("SELECT value FROM config WHERE key = 'pro_till'").first() || {}).value, null); }
@@ -182,7 +259,7 @@ export async function planRoutes(request, env, url, { currentUser, json, wait, m
   if (p.startsWith('/api/myshop/plan')) {
     const shop = await myShop(env, u);
     if (!shop) return json({ error: 'Open your shop first.' }, 400);
-    const out = async () => json({ plan: planOut(shop, await periodsOf(env, shop.id), await tillOf(env)), receipts: await receiptsOf(env, shop.id) });
+    const out = async () => json({ plan: await planFor(env, shop, await tillOf(env)), receipts: await receiptsOf(env, shop.id) });
 
     if (p === '/api/myshop/plan' && m === 'GET') return out();
 
@@ -201,16 +278,21 @@ export async function planRoutes(request, env, url, { currentUser, json, wait, m
       if (!PRICES[type]) return json({ error: 'Choose weekly, monthly or yearly.' }, 400);
       const till = await tillOf(env);
       if (!till || !till.num) return json({ error: 'Paying for Pro opens soon. We’ll let you know.' }, 503);
-      const mp = str(body.mpesa, 12).toUpperCase();
-      if (!/^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{10}$/.test(mp)) return json({ error: 'Paste your M-Pesa message, or type the 10-character code like TKR4X9AB2C.' }, 400);
-      const msg = body.msg && typeof body.msg === 'object' ? { amt: Number(body.msg.amt) || null, to: str(body.msg.to, 80) } : null;
-      if (msg && msg.amt && msg.amt < PRICES[type]) return json({ error: `Your M-Pesa message shows KSh ${fmt(msg.amt)}. ${WORD[type][0].toUpperCase() + WORD[type].slice(1)} Pro is KSh ${fmt(PRICES[type])}.` }, 400);
-      const used = await env.DB.prepare('SELECT id FROM pro_periods WHERE mpesa = ?').bind(mp).first();
-      if (used) return json({ error: 'That M-Pesa code was already used. Check you copied the right message.' }, 409);
+      const mp = str(body.mpesa, 12).toUpperCase().replace(/\s/g, '');
+      if (!/^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{10}$/.test(mp)) return json({ error: 'Type the 10-character M-Pesa code, like TKR4X9AB2C.' }, 400);
+      // A code this shop sent before that was marked "not received" can be sent again (it may have been checked too early).
+      await env.DB.prepare("DELETE FROM pro_periods WHERE mpesa = ? AND shop_id = ? AND kind = 'paid' AND status = 'rejected' AND reason IS NULL").bind(mp, shop.id).run();
+      const used = (await env.DB.prepare('SELECT id FROM pro_periods WHERE mpesa = ?').bind(mp).first()) || (await env.DB.prepare('SELECT 1 AS x FROM mpesa_c2b WHERE trans_id = ? AND used IS NOT NULL').bind(mp).first());
+      if (used) return json({ error: 'That M-Pesa code was already used. Check you typed the right one.' }, 409);
       if (standing(await periodsOf(env, shop.id)).forever) return json({ error: 'You have Pro from Kabati with no end date, so there’s nothing to pay.' }, 400);
-      await addPaid(env, shop.id, type, mp, 'pending', msg);
+      if (STK_ON) {
+        // Matched automatically against payments Safaricom has told us about.
+        const ins = await env.DB.prepare("INSERT INTO pro_periods (shop_id, kind, type, start, end_at, amount, mpesa, status, created_at) VALUES (?, 'paid', ?, ?, ?, ?, ?, 'waiting', ?)")
+          .bind(shop.id, type, today(), addPeriod(today(), type), PRICES[type], mp, Date.now()).run();
+        await matchCode(env, await env.DB.prepare('SELECT * FROM pro_periods WHERE id = ?').bind(ins.meta.last_row_id).first());
+      } else await addPaid(env, shop.id, type, mp, 'pending', null);
       const fresh = await env.DB.prepare('SELECT * FROM shops WHERE id = ?').bind(shop.id).first();
-      return json({ plan: planOut(fresh, await periodsOf(env, shop.id), till), receipts: await receiptsOf(env, shop.id) });
+      return json({ plan: await planFor(env, fresh, till), receipts: await receiptsOf(env, shop.id) });
     }
 
     if (p === '/api/myshop/plan/stk' && m === 'POST') {
@@ -222,7 +304,7 @@ export async function planRoutes(request, env, url, { currentUser, json, wait, m
       if (standing(await periodsOf(env, shop.id)).forever) return json({ error: 'You have Pro from Kabati with no end date, so there’s nothing to pay.' }, 400);
       const busy = await env.DB.prepare("SELECT id FROM pro_stk WHERE shop_id = ? AND status = 'waiting' AND created_at > ?").bind(shop.id, Date.now() - 90000).first();
       if (busy) return json({ error: 'A prompt is already on its way. Check your phone.', id: busy.id }, 409);
-      const cbUrl = url.origin + '/api/mpesa/stk/' + (env.MPESA_CB || 'fake');
+      const cbUrl = (env.APP_URL || url.origin).replace(/\/$/, '') + '/api/pay/stk/' + (env.MPESA_CB || 'fake');
       const r = await daraja(env, '/mpesa/stkpush/v1/processrequest', {
         TransactionType: env.MPESA_TILL ? 'CustomerBuyGoodsOnline' : 'CustomerPayBillOnline',
         Amount: PRICES[type], PartyA: phone, PartyB: env.MPESA_TILL || env.MPESA_SHORTCODE, PhoneNumber: phone,
@@ -242,14 +324,14 @@ export async function planRoutes(request, env, url, { currentUser, json, wait, m
       // Ask Safaricom ourselves (at most every 5 seconds) in case its callback is slow or lost.
       if (row.status === 'waiting' && Date.now() - row.created_at > 8000 && Date.now() - (row.last_q || 0) > 5000) row = await stkSettle(env, row).catch(() => row);
       const out = { id: row.id, status: row.status, result: row.status === 'failed' ? row.result : null };
-      if (row.status !== 'waiting') { const fresh = await env.DB.prepare('SELECT * FROM shops WHERE id = ?').bind(shop.id).first(); out.plan = planOut(fresh, await periodsOf(env, shop.id), await tillOf(env)); out.receipts = await receiptsOf(env, shop.id); }
+      if (row.status !== 'waiting') { const fresh = await env.DB.prepare('SELECT * FROM shops WHERE id = ?').bind(shop.id).first(); out.plan = await planFor(env, fresh, await tillOf(env)); out.receipts = await receiptsOf(env, shop.id); }
       return json(out);
     }
 
     if (p === '/api/myshop/plan/renew' && m === 'PUT') {
       await env.DB.prepare("UPDATE shops SET data = json_set(data, '$.proRenew', json(?)) WHERE id = ?").bind(body.on ? 'true' : 'false', shop.id).run();
       const fresh = await env.DB.prepare('SELECT * FROM shops WHERE id = ?').bind(shop.id).first();
-      return json({ plan: planOut(fresh, await periodsOf(env, shop.id), await tillOf(env)), receipts: await receiptsOf(env, shop.id) });
+      return json({ plan: await planFor(env, fresh, await tillOf(env)), receipts: await receiptsOf(env, shop.id) });
     }
     return json({ error: 'Not found' }, 404);
   }
@@ -259,7 +341,7 @@ export async function planRoutes(request, env, url, { currentUser, json, wait, m
 
   if (p === '/api/admin/plans' && m === 'GET') {
     const shops = (await env.DB.prepare('SELECT id, handle, name, area, city, created_at, data FROM shops ORDER BY created_at DESC LIMIT 2000').all()).results;
-    const all = (await env.DB.prepare("SELECT * FROM pro_periods WHERE status != 'rejected'").all()).results;
+    const all = (await env.DB.prepare("SELECT * FROM pro_periods WHERE status IN ('ok','pending')").all()).results;
     const by = {}; all.forEach(x => { (by[x.shop_id] = by[x.shop_id] || []).push(x); });
     const t = today();
     const list = shops.map(s => {
@@ -270,10 +352,11 @@ export async function planRoutes(request, env, url, { currentUser, json, wait, m
         plan: kind, until: S.forever ? 'forever' : S.pro ? S.lastEnd : null, reason: kind === 'gift' && gift ? gift.reason || '' : '' };
     });
     const pend = (await env.DB.prepare(
-      "SELECT p.*, s.handle FROM pro_periods p JOIN shops s ON s.id = p.shop_id WHERE p.kind = 'paid' AND (p.status = 'pending' OR p.decided_at > ?) ORDER BY p.created_at DESC LIMIT 200"
-    ).bind(Date.now() - 14 * 86400000).all()).results.map(x => ({ id: x.id, shop: '@' + x.handle, type: x.type, amount: x.amount, mpesa: x.mpesa, msg: parse(x.msg, null), at: x.created_at, status: x.status, start: x.start, end: x.end_at }));
+      "SELECT p.*, s.handle FROM pro_periods p JOIN shops s ON s.id = p.shop_id WHERE p.kind = 'paid' AND (p.status IN ('pending','waiting') OR p.decided_at > ?) ORDER BY (p.reason = 'notfound') DESC, p.created_at DESC LIMIT 200"
+    ).bind(Date.now() - 14 * 86400000).all()).results.map(x => ({ id: x.id, shop: '@' + x.handle, type: x.type, amount: x.amount, mpesa: x.mpesa, msg: parse(x.msg, null), at: x.created_at, status: x.status === 'waiting' ? 'pending' : x.status, waiting: x.status === 'waiting', flag: x.reason === 'notfound' ? 'Not found after 30 minutes' : x.reason === 'short' ? 'Paid less than the price' : '', start: x.start, end: x.end_at }));
     const log = parse((await env.DB.prepare("SELECT value FROM config WHERE key = 'pro_log'").first() || {}).value, []);
-    return json({ shops: list, payments: pend, log, till: await tillOf(env), prices: PRICES });
+    const c2b = parse((await env.DB.prepare("SELECT value FROM config WHERE key = 'c2b_reg'").first() || {}).value, null);
+    return json({ shops: list, payments: pend, log, till: await tillOf(env), prices: PRICES, auto: STK_ON, c2b });
   }
 
   if (p === '/api/admin/plans/till' && m === 'PUT') {
@@ -317,15 +400,28 @@ export async function planRoutes(request, env, url, { currentUser, json, wait, m
     return json({ ok: true });
   }
 
+  if (p === '/api/admin/plans/c2b' && m === 'POST') {
+    if (!STK_ON) return json({ error: 'Add the Safaricom keys in Cloudflare first.' }, 400);
+    const base = (env.APP_URL || url.origin).replace(/\/$/, '') + '/api/pay/c2b/' + env.MPESA_CB;
+    const r = await daraja(env, '/mpesa/c2b/v2/registerurl', { ShortCode: env.MPESA_SHORTCODE, ResponseType: 'Completed', ConfirmationURL: base + '/confirm', ValidationURL: base + '/validate' }, true).catch(() => ({}));
+    if (String(r.ResponseCode) !== '0' && !/success/i.test(String(r.ResponseDescription || ''))) return json({ error: 'Safaricom said: ' + (r.errorMessage || r.ResponseDescription || 'no answer') }, 502);
+    const v = { at: Date.now() };
+    await env.DB.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('c2b_reg', ?)").bind(JSON.stringify(v)).run();
+    await logAdd(env, 'Till connected to Kabati (Safaricom sends each payment)');
+    return json({ c2b: v });
+  }
+
   const pm = p.match(/^\/api\/admin\/plans\/pay\/(\d+)$/);
   if (pm && m === 'POST') {
     const row = await env.DB.prepare("SELECT p.*, s.owner_id, s.handle FROM pro_periods p JOIN shops s ON s.id = p.shop_id WHERE p.id = ? AND p.kind = 'paid'").bind(Number(pm[1])).first();
     if (!row) return json({ error: 'Not found' }, 404);
     const ok = !!body.ok;
-    await env.DB.prepare('UPDATE pro_periods SET status = ?, decided_at = ? WHERE id = ?').bind(ok ? 'ok' : 'rejected', Date.now(), row.id).run();
+    if (ok) await confirmPaid(env, row);
+    else await env.DB.prepare("UPDATE pro_periods SET status = 'rejected', decided_at = ? WHERE id = ?").bind(Date.now(), row.id).run();
+    if (!ok && row.status === 'waiting') row.start = '9999-12-31';
     if (!ok) {
       // Later periods paid for after this one move up, so there's no gap.
-      const later = (await env.DB.prepare("SELECT * FROM pro_periods WHERE shop_id = ? AND kind = 'paid' AND status != 'rejected' AND start >= ? ORDER BY start").bind(row.shop_id, row.start).all()).results;
+      const later = (await env.DB.prepare("SELECT * FROM pro_periods WHERE shop_id = ? AND kind = 'paid' AND status IN ('ok','pending') AND start >= ? ORDER BY start").bind(row.shop_id, row.start).all()).results;
       let s = row.start < today() ? today() : row.start;
       for (const x of later) { await env.DB.prepare('UPDATE pro_periods SET start = ?, end_at = ? WHERE id = ?').bind(s, addPeriod(s, x.type), x.id).run(); s = addPeriod(s, x.type); }
     }
@@ -344,7 +440,7 @@ export async function planRoutes(request, env, url, { currentUser, json, wait, m
 export async function planReminders(env) {
   const t = today();
   const rows = (await env.DB.prepare(
-    "SELECT p.shop_id, MAX(p.end_at) AS last_end, SUM(CASE WHEN p.end_at IS NULL THEN 1 ELSE 0 END) AS forever FROM pro_periods p WHERE p.status != 'rejected' GROUP BY p.shop_id"
+    "SELECT p.shop_id, MAX(p.end_at) AS last_end, SUM(CASE WHEN p.end_at IS NULL THEN 1 ELSE 0 END) AS forever FROM pro_periods p WHERE p.status IN ('ok','pending') GROUP BY p.shop_id"
   ).all()).results;
   for (const r of rows) {
     if (r.forever || !r.last_end) continue;
@@ -354,7 +450,7 @@ export async function planReminders(env) {
     if (!shop) continue;
     const sd = parse(shop.data, {}), key = r.last_end + ':' + d;
     if (sd.proRem === key) continue;
-    const last = await env.DB.prepare("SELECT kind, type FROM pro_periods WHERE shop_id = ? AND status != 'rejected' AND end_at = ? ORDER BY id DESC LIMIT 1").bind(r.shop_id, r.last_end).first();
+    const last = await env.DB.prepare("SELECT kind, type FROM pro_periods WHERE shop_id = ? AND status IN ('ok','pending') AND end_at = ? ORDER BY id DESC LIMIT 1").bind(r.shop_id, r.last_end).first();
     if (!last) continue;
     if (last.kind === 'paid' && sd.proRenew === false) continue;
     const when = d === 0 ? 'today' : d === 1 ? 'tomorrow' : 'on ' + pretty(r.last_end);

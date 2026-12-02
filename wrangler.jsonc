@@ -16,6 +16,6 @@
   },
   // Keep settings added in the Cloudflare dashboard (GOOGLE_CLIENT_ID, secrets, EMAIL_FROM) on every deploy.
   "keep_vars": true,
-  "triggers": { "crons": ["0 16 * * *", "0 4 * * *"] },
+  "triggers": { "crons": ["0 16 * * *", "0 4 * * *", "*/15 * * * *"] },
   "observability": { "enabled": true }
 }

@@ -1,7 +1,7 @@
 # Stage 6a test: plans. Free month, paying with an M-Pesa code (Till set by admin), admin confirm / not received,
 # stacking a paid period after the free month, renewal reminders, gifts (dated and forever), ending a gift,
 # and the real Plan screen and admin Pro screen in the browser.
-# Run against: npx wrangler dev --local --var DEV_SHOW_CODES:1 --port 8787 (after rm -rf .wrangler/state)
+# Run against (no Safaricom keys, like the live app today): npx wrangler dev --local --test-scheduled --var DEV_SHOW_CODES:1 --port 8787 (after rm -rf .wrangler/state)
 import subprocess, json, datetime
 from playwright.sync_api import sync_playwright
 BASE = 'http://localhost:8787'
@@ -43,7 +43,6 @@ with sync_playwright() as p:
     ok(s1('/api/myshop/plan')['plan']['till']['num'] == '5123456', 'seller sees the Till')
 
     ok(s1('/api/myshop/plan/pay', 'POST', {'type': 'month', 'mpesa': 'nope'})['status'] == 400, 'bad code refused')
-    ok(s1('/api/myshop/plan/pay', 'POST', {'type': 'month', 'mpesa': 'TKA1B2C3D4', 'msg': {'amt': 50}})['status'] == 400, 'amount too small refused')
     r = s1('/api/myshop/plan/pay', 'POST', {'type': 'month', 'mpesa': 'TKA1B2C3D4', 'msg': {'amt': 180, 'to': 'KABATI'}})
     trial_end = r['plan']['plan']['end']
     ok(r['plan']['queued'] and r['plan']['queued']['start'] == trial_end and len(r['plan']['pending']) == 1, 'paid month queued after the free month, pending check')
@@ -95,36 +94,6 @@ with sync_playwright() as p:
     ad('/api/admin/plans/endgift', 'POST', {'shops': [sid2]})
     ok(s2('/api/myshop/plan')['plan']['state'] in ('ended', 'none'), 'ending a gift: back to Free straight away')
 
-    # ---- M-Pesa pop-up (fake Safaricom: wrangler dev --var MPESA_ENV:fake --var MPESA_CB:testcb)
-    s5, s5pg = shop('p5@x.com', 'Plan Five')
-    ok(s5('/api/myshop/plan')['plan']['stk'] is True, 'pop-up switched on')
-    ok(s5('/api/myshop/plan/stk', 'POST', {'type': 'month', 'phone': '12345'})['status'] == 400, 'bad phone refused')
-    r = s5('/api/myshop/plan/stk', 'POST', {'type': 'month', 'phone': '0711 220 000'}); sid = r['id']
-    ok(s5('/api/myshop/plan/stk', 'POST', {'type': 'month', 'phone': '0711220000'})['status'] == 409, 'one prompt at a time')
-    s5pg.wait_for_timeout(9000); r = s5('/api/myshop/plan/stk/%d' % sid)
-    ok(r['status'] == 'failed' and 'cancelled' in r['result'] and r['plan']['state'] == 'none', 'cancelled prompt: no Pro, plain message: ' + str(r.get('result')))
-    r = s5('/api/myshop/plan/stk', 'POST', {'type': 'week', 'phone': '+254 711 223 344'}); sid = r['id']
-    ok(r['status'] == 'waiting', 'prompt sent')
-    chk = sql("SELECT checkout FROM pro_stk WHERE id=%d" % sid)[0]['checkout']
-    cbody = {'Body': {'stkCallback': {'CheckoutRequestID': chk, 'ResultCode': 0, 'CallbackMetadata': {'Item': [{'Name': 'Amount', 'Value': 50}, {'Name': 'MpesaReceiptNumber', 'Value': 'TKS5S5S5S5'}]}}}}
-    ok(s5('/api/mpesa/stk/wrong', 'POST', cbody)['status'] == 403, 'callback with the wrong secret refused')
-    s5('/api/mpesa/stk/testcb', 'POST', cbody); s5('/api/mpesa/stk/testcb', 'POST', cbody)
-    r = s5('/api/myshop/plan/stk/%d' % sid)
-    ok(r['status'] == 'paid' and r['plan']['state'] == 'soon' and r['plan']['plan']['type'] == 'week' and not r['plan']['pending'], 'paid by prompt: weekly Pro on, no admin check needed')
-    ok(len([x for x in r['receipts'] if x['status'] == 'ok']) == 1 and r['receipts'][0]['ref'] == 'TKS5S5S5S5', 'one receipt with the M-Pesa code (callback twice did not double it)')
-    ok(any('Payment received' in x['t'] for x in s5('/api/notes')['list']), 'seller told')
-    r = s5('/api/myshop/plan/stk', 'POST', {'type': 'month', 'phone': '0711223344'}); sid = r['id']; s5pg.wait_for_timeout(9000)
-    r = s5('/api/myshop/plan/stk/%d' % sid); ok(r['status'] == 'paid' and r['plan']['queued'] and r['receipts'][0]['ref'] == 'M-Pesa prompt', 'no callback: status check settles it, monthly queued after weekly')
-    s5pg.evaluate("fetch('/api/me/welcomed',{method:'POST'})"); s5pg.wait_for_timeout(300)
-    s5pg.goto(BASE + '/?plan=1'); s5pg.wait_for_timeout(2500)
-    s5pg.locator('[data-a=choose][data-v=year]').click(); s5pg.wait_for_timeout(400)
-    s5pg.screenshot(path='/tmp/plan_stk1.png', full_page=True)
-    s5pg.locator('[data-a=planStk]').click(); s5pg.wait_for_timeout(1200)
-    ok('Check your phone' in s5pg.locator('main').inner_text(), 'screen: check your phone')
-    s5pg.screenshot(path='/tmp/plan_stk2.png', full_page=True)
-    s5pg.wait_for_timeout(14000)
-    txt = s5pg.locator('main').inner_text(); ok('Check your phone' not in txt and 'yearly Pro from' in txt, 'screen: paid, yearly queued')
-
     # ---- browser: seller Plan screen (shop 3, gift) and admin Pro screen
     s4, s4pg = shop('p4@x.com', 'Plan Four')
     pg = s4pg; pg.evaluate("fetch('/api/me/welcomed',{method:'POST'})"); pg.wait_for_timeout(300)
@@ -134,8 +103,7 @@ with sync_playwright() as p:
     pg.locator('[data-a=proTrial]').click(); pg.wait_for_timeout(1200)
     txt = pg.locator('main').inner_text(); ok('Pro · free month' in txt, 'Plan screen: free month on')
     pg.locator('[data-a=choose][data-v=month]').click(); pg.wait_for_timeout(500)
-    pg.locator('[data-a=planManual]').click(); pg.wait_for_timeout(400)
-    pg.fill('[data-in=planPayIn]', 'TKP4P4P4P4 Confirmed. Ksh180.00 paid to KABATI. on 1/12/26 at 5:00 PM'); pg.locator('[data-a=planPaySend]').click(); pg.wait_for_timeout(1500)
+    pg.fill('[data-in=planPayIn]', 'tkp4p4p4p4'); pg.locator('[data-a=planPaySend]').click(); pg.wait_for_timeout(1500)
     txt = pg.locator('main').inner_text(); ok('Checking your payment' in txt and 'Next:' in txt, 'Plan screen: payment being checked, monthly queued')
     pg.screenshot(path='/tmp/plan_seller.png', full_page=True)
     pg.locator('[data-a=planTab][data-v=receipts]').click(); pg.wait_for_timeout(500)

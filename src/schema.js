@@ -144,6 +144,14 @@ CREATE TABLE IF NOT EXISTS pro_stk (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS pro_stk_shop ON pro_stk(shop_id);
+CREATE TABLE IF NOT EXISTS mpesa_c2b (
+  trans_id TEXT PRIMARY KEY,
+  amount REAL NOT NULL,
+  name TEXT,
+  shortcode TEXT,
+  at INTEGER NOT NULL,
+  used INTEGER
+);
 CREATE TABLE IF NOT EXISTS config (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
