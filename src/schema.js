@@ -130,6 +130,20 @@ CREATE TABLE IF NOT EXISTS pro_periods (
 );
 CREATE INDEX IF NOT EXISTS pro_periods_shop ON pro_periods(shop_id);
 CREATE UNIQUE INDEX IF NOT EXISTS pro_periods_mpesa ON pro_periods(mpesa) WHERE mpesa IS NOT NULL;
+CREATE TABLE IF NOT EXISTS pro_stk (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  shop_id TEXT NOT NULL,
+  type TEXT NOT NULL,
+  amount INTEGER NOT NULL,
+  phone TEXT NOT NULL,
+  checkout TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'waiting',
+  result TEXT,
+  mpesa TEXT,
+  last_q INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS pro_stk_shop ON pro_stk(shop_id);
 CREATE TABLE IF NOT EXISTS config (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL

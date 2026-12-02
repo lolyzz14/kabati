@@ -60,6 +60,7 @@ function planOut(shop, periods, till) {
     state: S.state, plan, queued, pending, endedOn: ended, renew: sd.proRenew !== false,
     trialUsed: periods.some(p => p.kind === 'trial' || p.kind === 'paid'),
     prices: PRICES, grace: GRACE, till: till && till.num ? till : null, today: t,
+    stk: STK_ON, phone: sd.proPhone || (sd.pay && sd.pay.num) || '',
   };
 }
 
@@ -69,9 +70,97 @@ async function receiptsOf(env, shopId) {
     id: p.id, date: new Date(p.created_at + 3 * 3600000).toISOString().slice(0, 10),
     what: p.kind === 'trial' ? 'Pro · free month' : p.kind === 'gift' ? 'Pro · from Kabati' : 'Pro · ' + (WORD[p.type] || p.type),
     covers: pretty(p.start) + ' – ' + (p.end_at ? pretty(p.end_at) : 'no end date'),
-    amount: p.amount || 0, ref: p.mpesa || (p.kind === 'trial' ? 'free month' : p.kind === 'gift' ? 'gift' : ''),
+    amount: p.amount || 0, ref: p.mpesa || (p.kind === 'trial' ? 'free month' : p.kind === 'gift' ? 'gift' : 'M-Pesa prompt'),
     status: p.status,
   }));
+}
+
+// Adds a paid period. Paying while Pro is running (or in the 3 grace days) adds it after the current one.
+async function addPaid(env, shopId, type, mpesa, status, msg) {
+  const P = await periodsOf(env, shopId), S = standing(P), t = today();
+  const start = S.lastEnd && S.lastEnd >= addDays(t, -GRACE) ? S.lastEnd : t;
+  await env.DB.prepare("INSERT INTO pro_periods (shop_id, kind, type, start, end_at, amount, mpesa, msg, status, created_at, decided_at) VALUES (?, 'paid', ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(shopId, type, start, addPeriod(start, type), PRICES[type], mpesa || null, msg ? JSON.stringify(msg) : null, status, Date.now(), status === 'ok' ? Date.now() : null).run();
+  await env.DB.prepare("UPDATE shops SET data = json_set(data, '$.proRenew', json('true')) WHERE id = ?").bind(shopId).run();
+  return start;
+}
+
+// ---------- M-Pesa pop-up (Safaricom Daraja STK push) ----------
+// Switched on only when these are in the Cloudflare settings (secrets, never in the code):
+//   MPESA_KEY, MPESA_SECRET, MPESA_PASSKEY (secrets), MPESA_SHORTCODE (business shortcode / store number),
+//   MPESA_TILL (the Till money goes to; leave out for a Paybill), MPESA_ENV ('sandbox' or 'live'),
+//   MPESA_CB (secret, a long random word used in the callback link so strangers can't call it).
+// MPESA_ENV 'fake' is for local tests only: no network, phones ending 0000 cancel, everything else pays.
+// A payment only counts once Safaricom's own status check says it went through (a callback alone is never trusted).
+let STK_ON = false;
+export const stkReady = env => !!(env.MPESA_KEY && env.MPESA_SECRET && env.MPESA_PASSKEY && env.MPESA_SHORTCODE && env.MPESA_CB) || env.MPESA_ENV === 'fake';
+const darajaBase = env => (env.MPESA_ENV === 'live' ? 'https://api.safaricom.co.ke' : 'https://sandbox.safaricom.co.ke');
+export function msisdn(v) {
+  const d = String(v || '').replace(/\D/g, '');
+  const m = d.match(/^(?:254|0)?([17]\d{8})$/);
+  return m ? '254' + m[1] : null;
+}
+let TOKEN = null;
+async function darajaToken(env) {
+  if (TOKEN && TOKEN.exp > Date.now()) return TOKEN.v;
+  const r = await fetch(darajaBase(env) + '/oauth/v1/generate?grant_type=client_credentials', { headers: { Authorization: 'Basic ' + btoa(env.MPESA_KEY + ':' + env.MPESA_SECRET) } });
+  const d = await r.json().catch(() => ({}));
+  if (!d.access_token) throw new Error('M-Pesa sign-in failed');
+  TOKEN = { v: d.access_token, exp: Date.now() + (Number(d.expires_in || 3599) - 60) * 1000 };
+  return TOKEN.v;
+}
+function stamp() { return new Date(Date.now() + 3 * 3600000).toISOString().replace(/\D/g, '').slice(0, 14); }
+async function daraja(env, path, body) {
+  if (env.MPESA_ENV === 'fake') {
+    if (path.includes('processrequest')) return { ResponseCode: '0', CheckoutRequestID: 'ws_CO_FAKE' + Date.now() + Math.floor(Math.random() * 1000), MerchantRequestID: 'm' + Date.now() };
+    const f = String(body.CheckoutRequestID || '');
+    return { ResultCode: f.includes('CANCEL') ? '1032' : '0', ResultDesc: f.includes('CANCEL') ? 'Request cancelled by user' : 'The service request is processed successfully.' };
+  }
+  const ts = stamp(), pw = btoa(env.MPESA_SHORTCODE + env.MPESA_PASSKEY + ts);
+  const r = await fetch(darajaBase(env) + path, { method: 'POST', headers: { Authorization: 'Bearer ' + await darajaToken(env), 'content-type': 'application/json' }, body: JSON.stringify({ BusinessShortCode: env.MPESA_SHORTCODE, Password: pw, Timestamp: ts, ...body }) });
+  return r.json().catch(() => ({}));
+}
+// ResultCode meanings from Safaricom, in plain words for sellers.
+const STK_WORDS = { '1032': 'You cancelled the M-Pesa prompt.', '1037': 'The M-Pesa prompt timed out. Check your phone is on and try again.', '1': 'Not enough money in M-Pesa.', '2001': 'Wrong M-Pesa PIN.', '1001': 'Another M-Pesa payment is in progress on your phone. Wait a minute and try again.', '1019': 'The M-Pesa prompt expired. Try again.', '1025': 'M-Pesa couldn’t send the prompt. Try again.', '9999': 'M-Pesa couldn’t send the prompt. Try again.' };
+
+// Settle one pop-up: ask Safaricom, and if paid, add the Pro period (once).
+async function stkSettle(env, row, cb) {
+  if (row.status !== 'waiting') return row;
+  const q = await daraja(env, '/mpesa/stkpushquery/v1/query', { CheckoutRequestID: row.checkout });
+  const code = q.ResultCode != null ? String(q.ResultCode) : null;
+  const now = Date.now();
+  if (code === null) {
+    // Still being processed (or Safaricom busy). Give up after 3 minutes.
+    if (now - row.created_at > 180000) { await env.DB.prepare("UPDATE pro_stk SET status = 'failed', result = ? WHERE id = ? AND status = 'waiting'").bind('No answer from M-Pesa. If money left your M-Pesa, message Kabati.', row.id).run(); }
+    else await env.DB.prepare('UPDATE pro_stk SET last_q = ? WHERE id = ?').bind(now, row.id).run();
+    return env.DB.prepare('SELECT * FROM pro_stk WHERE id = ?').bind(row.id).first();
+  }
+  if (code !== '0') {
+    await env.DB.prepare("UPDATE pro_stk SET status = 'failed', result = ? WHERE id = ? AND status = 'waiting'").bind(STK_WORDS[code] || 'M-Pesa didn’t complete the payment. Try again.', row.id).run();
+    return env.DB.prepare('SELECT * FROM pro_stk WHERE id = ?').bind(row.id).first();
+  }
+  // Paid. Claim the row first so a callback and a status check can't both add Pro.
+  const claim = await env.DB.prepare("UPDATE pro_stk SET status = 'paid', mpesa = ?, result = 'paid' WHERE id = ? AND status = 'waiting'").bind(cb && cb.receipt || null, row.id).run();
+  if (claim.meta && claim.meta.changes === 0) return env.DB.prepare('SELECT * FROM pro_stk WHERE id = ?').bind(row.id).first();
+  const amt = cb && cb.amount ? Number(cb.amount) : row.amount;
+  await addPaid(env, row.shop_id, row.type, cb && cb.receipt || null, amt >= PRICES[row.type] ? 'ok' : 'pending', { amt, to: 'M-Pesa prompt', phone: row.phone });
+  const shop = await env.DB.prepare('SELECT owner_id FROM shops WHERE id = ?').bind(row.shop_id).first();
+  if (shop) await note(env, shop.owner_id, { type: 'pro', force: true, instant: true, url: '/?plan=1', text: `Payment received ✓ Your ${WORD[row.type]} Pro is on${cb && cb.receipt ? ' (M-Pesa ' + cb.receipt + ')' : ''}.` });
+  return env.DB.prepare('SELECT * FROM pro_stk WHERE id = ?').bind(row.id).first();
+}
+// Safaricom calls this when the seller answers the prompt. The link has a secret word in it,
+// and we still double-check with Safaricom before giving Pro.
+export async function stkCallback(request, env, url, json) {
+  const m = url.pathname.match(/^\/api\/mpesa\/stk\/([^/]+)$/);
+  if (!m || request.method !== 'POST') return null;
+  if (!env.MPESA_CB || m[1] !== env.MPESA_CB) return json({ ResultCode: 1, ResultDesc: 'Rejected' }, 403);
+  const b = await request.json().catch(() => ({}));
+  const cb = b && b.Body && b.Body.stkCallback;
+  if (!cb || !cb.CheckoutRequestID) return json({ ResultCode: 0, ResultDesc: 'Accepted' });
+  const items = {}; ((cb.CallbackMetadata && cb.CallbackMetadata.Item) || []).forEach(i => { items[i.Name] = i.Value; });
+  const row = await env.DB.prepare('SELECT * FROM pro_stk WHERE checkout = ?').bind(String(cb.CheckoutRequestID)).first();
+  if (row) await stkSettle(env, row, { receipt: items.MpesaReceiptNumber ? String(items.MpesaReceiptNumber).slice(0, 12) : null, amount: items.Amount });
+  return json({ ResultCode: 0, ResultDesc: 'Accepted' });
 }
 
 async function tillOf(env) { return parse((await env.DB.prepare("SELECT value FROM config WHERE key = 'pro_till'").first() || {}).value, null); }
@@ -82,6 +171,7 @@ async function logAdd(env, line) {
 }
 
 export async function planRoutes(request, env, url, { currentUser, json, wait, myShop, isAdmin }) {
+  STK_ON = stkReady(env);
   const p = url.pathname, m = request.method;
   if (!p.startsWith('/api/myshop/plan') && !p.startsWith('/api/admin/plans')) return null;
   const u = await currentUser(request, env);
@@ -117,15 +207,43 @@ export async function planRoutes(request, env, url, { currentUser, json, wait, m
       if (msg && msg.amt && msg.amt < PRICES[type]) return json({ error: `Your M-Pesa message shows KSh ${fmt(msg.amt)}. ${WORD[type][0].toUpperCase() + WORD[type].slice(1)} Pro is KSh ${fmt(PRICES[type])}.` }, 400);
       const used = await env.DB.prepare('SELECT id FROM pro_periods WHERE mpesa = ?').bind(mp).first();
       if (used) return json({ error: 'That M-Pesa code was already used. Check you copied the right message.' }, 409);
-      const P = await periodsOf(env, shop.id), S = standing(P), t = today();
-      if (S.forever) return json({ error: 'You have Pro from Kabati with no end date, so there’s nothing to pay.' }, 400);
-      // Paying while Pro is running (or in the 3 grace days) adds the new period after the current one.
-      const start = S.lastEnd && S.lastEnd >= addDays(t, -GRACE) ? S.lastEnd : t;
-      await env.DB.prepare("INSERT INTO pro_periods (shop_id, kind, type, start, end_at, amount, mpesa, msg, status, created_at) VALUES (?, 'paid', ?, ?, ?, ?, ?, ?, 'pending', ?)")
-        .bind(shop.id, type, start, addPeriod(start, type), PRICES[type], mp, msg ? JSON.stringify(msg) : null, Date.now()).run();
-      await env.DB.prepare("UPDATE shops SET data = json_set(data, '$.proRenew', json('true')) WHERE id = ?").bind(shop.id).run();
+      if (standing(await periodsOf(env, shop.id)).forever) return json({ error: 'You have Pro from Kabati with no end date, so there’s nothing to pay.' }, 400);
+      await addPaid(env, shop.id, type, mp, 'pending', msg);
       const fresh = await env.DB.prepare('SELECT * FROM shops WHERE id = ?').bind(shop.id).first();
       return json({ plan: planOut(fresh, await periodsOf(env, shop.id), till), receipts: await receiptsOf(env, shop.id) });
+    }
+
+    if (p === '/api/myshop/plan/stk' && m === 'POST') {
+      const type = body.type;
+      if (!PRICES[type]) return json({ error: 'Choose weekly, monthly or yearly.' }, 400);
+      if (!stkReady(env)) return json({ error: 'The M-Pesa prompt isn’t on yet.' }, 503);
+      const phone = msisdn(body.phone);
+      if (!phone) return json({ error: 'Type the M-Pesa number to pay from, like 0712 345 678.' }, 400);
+      if (standing(await periodsOf(env, shop.id)).forever) return json({ error: 'You have Pro from Kabati with no end date, so there’s nothing to pay.' }, 400);
+      const busy = await env.DB.prepare("SELECT id FROM pro_stk WHERE shop_id = ? AND status = 'waiting' AND created_at > ?").bind(shop.id, Date.now() - 90000).first();
+      if (busy) return json({ error: 'A prompt is already on its way. Check your phone.', id: busy.id }, 409);
+      const cbUrl = url.origin + '/api/mpesa/stk/' + (env.MPESA_CB || 'fake');
+      const r = await daraja(env, '/mpesa/stkpush/v1/processrequest', {
+        TransactionType: env.MPESA_TILL ? 'CustomerBuyGoodsOnline' : 'CustomerPayBillOnline',
+        Amount: PRICES[type], PartyA: phone, PartyB: env.MPESA_TILL || env.MPESA_SHORTCODE, PhoneNumber: phone,
+        CallBackURL: cbUrl, AccountReference: 'Kabati Pro', TransactionDesc: 'Pro ' + WORD[type],
+      }).catch(() => ({}));
+      if (String(r.ResponseCode) !== '0' || !r.CheckoutRequestID) return json({ error: 'M-Pesa couldn’t send the prompt. Check the number and try again.' }, 502);
+      const ins = await env.DB.prepare("INSERT INTO pro_stk (shop_id, type, amount, phone, checkout, status, created_at) VALUES (?, ?, ?, ?, ?, 'waiting', ?)")
+        .bind(shop.id, type, PRICES[type], phone, String(r.CheckoutRequestID) + (env.MPESA_ENV === 'fake' && phone.endsWith('0000') ? 'CANCEL' : ''), Date.now()).run();
+      await env.DB.prepare("UPDATE shops SET data = json_set(data, '$.proPhone', ?) WHERE id = ?").bind(phone, shop.id).run();
+      return json({ id: ins.meta.last_row_id, status: 'waiting' });
+    }
+
+    const sm = p.match(/^\/api\/myshop\/plan\/stk\/(\d+)$/);
+    if (sm && m === 'GET') {
+      let row = await env.DB.prepare('SELECT * FROM pro_stk WHERE id = ? AND shop_id = ?').bind(Number(sm[1]), shop.id).first();
+      if (!row) return json({ error: 'Not found' }, 404);
+      // Ask Safaricom ourselves (at most every 5 seconds) in case its callback is slow or lost.
+      if (row.status === 'waiting' && Date.now() - row.created_at > 8000 && Date.now() - (row.last_q || 0) > 5000) row = await stkSettle(env, row).catch(() => row);
+      const out = { id: row.id, status: row.status, result: row.status === 'failed' ? row.result : null };
+      if (row.status !== 'waiting') { const fresh = await env.DB.prepare('SELECT * FROM shops WHERE id = ?').bind(shop.id).first(); out.plan = planOut(fresh, await periodsOf(env, shop.id), await tillOf(env)); out.receipts = await receiptsOf(env, shop.id); }
+      return json(out);
     }
 
     if (p === '/api/myshop/plan/renew' && m === 'PUT') {

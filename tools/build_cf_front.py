@@ -494,7 +494,7 @@ assert _i > 0, 'boot'
 s = s[:_i] + "\ninstallTrust();installPlans();" + s[_i:]
 # ---- Stage 6a: Plans (see tools/parts/plans.js): Pro alerts open the Plan tab; real "choose" can renew the same plan
 rep("""'+(n.type==='ask'||(REAL&&n.item&&byId(n.item))?""", """'+(n.type==='pro'?'<button class="link tiny" style="padding:0;margin-top:2px" data-a="openPlan">See your plan</button>':n.type==='ask'||(REAL&&n.item&&byId(n.item))?""")
-rep("choose:function(v){var pro=isPro();", "choose:function(v){if(REAL){set({choice:S.choice===v?null:v});return;}var pro=isPro();")
+rep("choose:function(v){var pro=isPro();", "choose:function(v){if(REAL){if(PLN.stk&&PLN.stk.status!=='waiting')PLN.stk=null;S.planManual=false;set({choice:S.choice===v?null:v});return;}var pro=isPro();")
 pl=open('./src/places.js').read().replace('export const ','var ')
 assert 'var COUNTIES' in pl and 'var PLACES' in pl
 s=s.replace('var PLACESJS=PLACESJS_HERE;', pl)
