@@ -102,6 +102,10 @@ export async function accountRoutes(request, env, url, { currentUser, json, mySh
   for (const t of ['sessions', 'push_subs', 'notes', 'reacts', 'follows', 'watches', 'buyer_prefs', 'invites', 'questions']) add(`DELETE FROM ${t} WHERE user_id = ?`, u.id);
   add('DELETE FROM email_codes WHERE email = ?', u.email);
   add('UPDATE errors SET user_id = NULL WHERE user_id = ?', u.id);
+  // Pilot (Stage 7b): the Join list entry goes; feedback text stays without who sent it; an unused invite tied to this Gmail is freed.
+  add('DELETE FROM pilot_people WHERE email = ?', u.email);
+  add('UPDATE feedback SET user_id = NULL, email = NULL WHERE user_id = ? OR email = ?', u.id, u.email);
+  add('UPDATE pilot_invites SET email = NULL WHERE email = ? AND shop_id IS NULL', u.email);
 
   // ---- as a shop
   if (shop) {

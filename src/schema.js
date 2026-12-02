@@ -273,6 +273,38 @@ CREATE TABLE IF NOT EXISTS errors (
   last_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS errors_last ON errors(last_at);
+CREATE TABLE IF NOT EXISTS pilot_invites (
+  code TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  note TEXT,
+  email TEXT,
+  shop_id TEXT,
+  revoked INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  used_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS pilot_people (
+  email TEXT PRIMARY KEY,
+  name TEXT,
+  role TEXT NOT NULL,
+  invite TEXT,
+  via_shop TEXT,
+  ip TEXT,
+  added_at INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS pilot_people_new ON pilot_people(added_at, created_at);
+CREATE TABLE IF NOT EXISTS feedback (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT,
+  email TEXT,
+  text TEXT NOT NULL,
+  where_ TEXT,
+  phone TEXT,
+  done INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS feedback_new ON feedback(done, created_at);
 `;
 
 // Columns added after the first release. Each runs once; "duplicate column" errors are ignored.
@@ -282,4 +314,5 @@ export const ADD_COLUMNS = [
   "ALTER TABLE items ADD COLUMN updated_at INTEGER",
   "ALTER TABLE users ADD COLUMN welcomed INTEGER NOT NULL DEFAULT 0",
   "ALTER TABLE users ADD COLUMN chose_side INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE users ADD COLUMN seen_at INTEGER",
 ];

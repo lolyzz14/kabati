@@ -94,6 +94,7 @@ function itemOut(row) {
 }
 
 import { feedTrust, pubTrust, RULES } from './trust.js';
+import { pilotCanOpen, pilotShopOpened } from './pilot.js';
 
 export async function myShop(env, u) {
   return env.DB.prepare('SELECT * FROM shops WHERE owner_id = ?').bind(u.id).first();
@@ -154,6 +155,8 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
     if (!u) return json({ error: 'Sign in first.' }, 401);
     const b = await request.json().catch(() => ({}));
     const existing = await myShop(env, u);
+    // Pilot (Stage 7b): while "sellers need an invite" is on, only invited sellers can open a new shop.
+    if (!existing && !(await pilotCanOpen(env, u, isAdmin(u)))) return json({ error: 'Kabati is in a small pilot. You need an invite from Kabati to open a shop.', pilot: true }, 403);
     const name = b.name !== undefined ? str(b.name, 60) : (existing ? existing.name : '');
     if (!name) return json({ error: 'Add your shop’s name.' }, 400);
     const oldD = existing ? parse(existing.data, {}) : {};
@@ -241,6 +244,7 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
       const id = 's_' + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
       await env.DB.prepare('INSERT INTO shops (id, owner_id, handle, name, city, area, logo, created_at, data, next_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)')
         .bind(id, u.id, handle, name, city, area, logo, Date.now(), JSON.stringify(data)).run();
+      await pilotShopOpened(env, u, { id, handle, owner_id: u.id }, wait);
     }
     return json({ shop: await ownerOut(env, await myShop(env, u)) });
   }

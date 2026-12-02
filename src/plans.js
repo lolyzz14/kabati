@@ -27,6 +27,19 @@ const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDa
 const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 86400000);
 const pretty = iso => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
+// Gift Pro to shops until a date (or null = no end date). Used by Admin → Pro and by pilot invites (Stage 7b).
+export async function giftPro(env, shops, until, reason, wait) {
+  const t = today();
+  for (const s of shops) {
+    // A new gift replaces any running gift, so it starts today.
+    await env.DB.prepare("UPDATE pro_periods SET status = 'rejected', decided_at = ? WHERE shop_id = ? AND kind = 'gift' AND status = 'ok' AND (end_at IS NULL OR end_at >= ?)").bind(Date.now(), s.id, t).run();
+    await env.DB.prepare("INSERT INTO pro_periods (shop_id, kind, type, start, end_at, amount, status, reason, created_at) VALUES (?, 'gift', NULL, ?, ?, 0, 'ok', ?, ?)")
+      .bind(s.id, t, until, reason, Date.now()).run();
+    await note(env, s.owner_id, { type: 'pro', force: true, instant: true, url: '/?plan=1', text: until ? `Kabati gave you Pro free until ${pretty(until)}. 🎉` : 'Kabati gave you Pro free, with no end date. 🎉' }, wait);
+  }
+  await logAdd(env, `Gifted Pro ${until ? 'until ' + pretty(until) : 'forever'} to ${shops.map(s => '@' + s.handle).join(', ')} · ${reason}`);
+}
+
 async function periodsOf(env, shopId) {
   return (await env.DB.prepare("SELECT * FROM pro_periods WHERE shop_id = ? AND status IN ('ok','pending') ORDER BY start, id").bind(shopId).all()).results;
 }
@@ -376,14 +389,7 @@ export async function planRoutes(request, env, url, { currentUser, json, wait, m
     const reason = str(body.reason, 80) || 'Gifted by admin';
     const shops = ids.length ? (await env.DB.prepare(`SELECT id, handle, owner_id FROM shops WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results : [];
     if (!shops.length) return json({ error: 'Tick one or more shops.' }, 400);
-    for (const s of shops) {
-      // A new gift replaces any running gift, so it starts today.
-      await env.DB.prepare("UPDATE pro_periods SET status = 'rejected', decided_at = ? WHERE shop_id = ? AND kind = 'gift' AND status = 'ok' AND (end_at IS NULL OR end_at >= ?)").bind(Date.now(), s.id, t).run();
-      await env.DB.prepare("INSERT INTO pro_periods (shop_id, kind, type, start, end_at, amount, status, reason, created_at) VALUES (?, 'gift', NULL, ?, ?, 0, 'ok', ?, ?)")
-        .bind(s.id, t, until, reason, Date.now()).run();
-      await note(env, s.owner_id, { type: 'pro', force: true, instant: true, url: '/?plan=1', text: until ? `Kabati gave you Pro free until ${pretty(until)}. 🎉` : 'Kabati gave you Pro free, with no end date. 🎉' }, wait);
-    }
-    await logAdd(env, `Gifted Pro ${until ? 'until ' + pretty(until) : 'forever'} to ${shops.map(s => '@' + s.handle).join(', ')} · ${reason}`);
+    await giftPro(env, shops, until, reason, wait);
     return json({ ok: true });
   }
 

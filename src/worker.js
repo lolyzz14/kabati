@@ -12,6 +12,7 @@ import { riderRoutes } from './riders.js';
 import { planRoutes, planReminders, stkCallback, c2bRoutes, planSweep } from './plans.js';
 import { errorRoutes, logError, sweepErrors, phoneLabel } from './errors.js';
 import { accountRoutes } from './account.js';
+import { pilotRoutes, pilotMe, pilotSummary } from './pilot.js';
 
 const SESSION_DAYS = 90;
 const CODE_MINUTES = 10;
@@ -61,6 +62,7 @@ export default {
     job('Trust checks', refreshTrust(env, true));
     job('Pro reminders', planReminders(env));
     job('Error log clean-up', sweepErrors(env));
+    if (event.cron === '0 16 * * *') job('Pilot summary', pilotSummary(env));
   },
 };
 
@@ -157,8 +159,14 @@ async function api(request, env, url, ctx) {
 
   if (p === '/api/me' && m === 'GET') {
     const u = await currentUser(request, env);
+    // Last seen (Admin → Pilot), written at most once an hour per person.
+    if (u && (!u.seen_at || now() - u.seen_at > 3600e3)) {
+      const job = env.DB.prepare('UPDATE users SET seen_at = ? WHERE id = ?').bind(now(), u.id).run();
+      if (ctx) ctx.waitUntil(job); else await job;
+    }
     return json({
       user: publicUser(u, env),
+      pilot: await pilotMe(env, u, u && adminEmails(env).includes(u.email)),
       kabatiWa: String(env.KABATI_WA || '').replace(/[^0-9]/g, ''),
       signIn: { google: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET), email: !!(env.RESEND_API_KEY && env.EMAIL_FROM) || env.DEV_SHOW_CODES === '1' },
     });
@@ -292,6 +300,7 @@ async function api(request, env, url, ctx) {
   const wait = ctx ? p => ctx.waitUntil(p) : null;
   const isAdminU = u => !!u && adminEmails(env).includes(u.email);
   const errRes = await errorRoutes(request, env, url, { currentUser, json, wait, isAdmin: isAdminU }); if (errRes) return errRes;
+  const pilotRes = await pilotRoutes(request, env, url, { currentUser, json, wait, isAdmin: isAdminU }); if (pilotRes) return pilotRes;
   const accRes = await accountRoutes(request, env, url, { currentUser, json, myShop, isAdmin: isAdminU, cookie }); if (accRes) return accRes;
   const buyerRes = await buyerRoutes(request, env, url, { currentUser, json, wait }); if (buyerRes) return buyerRes;
   // A piece whose hold ended is free again: tell the people who saved it.

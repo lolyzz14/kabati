@@ -5,6 +5,7 @@ function sellSteps(){var hasPay=MYPAY||!!(MY&&MY.pay&&MY.pay.num),pcs=(MY&&MY.pa
   {k:'pay',t:'Add how buyers pay you',sub:hasPay?(pcs==='fix'?'Kabati checked your name. Confirm it below.':'⏳ Kabati is checking your name, within 24 hours. You can start selling once it checks out.'):'Your M-Pesa till, Pochi or number, and the name M-Pesa shows. Kabati checks the name within 24 hours.',done:paid,act:hasPay?'':'stepPay',btn:'Add payment details'},
   {k:'pieces',t:'Add your first pieces',sub:'Photos, size, price and condition. They go live on Kabati straight away.',done:pieces,act:'stockAdd',btn:'Add pieces'}],
  extra:[
+  {k:'alerts',t:'Turn on alerts on this phone',sub:'So you hear about new orders straight away.',done:!!BUY.pushOn,act:'pushEnable',btn:'Turn on',skip:!pushSupported()},
   {k:'logo',t:'Add your logo',sub:'Buyers recognise your shop faster.',done:!!(MY&&MY.logo),act:'spOpen',btn:'Add logo'},
   {k:'ig',t:'Link your Instagram',sub:'Shows buyers the ✓ real shop, and stops copycats.',done:!!(MY&&MY.igIn&&MY.igState==='ok'),wait:!!(MY&&MY.igIn&&MY.igState==='ready'),act:MY&&MY.igIn?'':'spOpen',btn:'Add Instagram',skip:!(MY&&MY.igIn)},
   {k:'share',t:'Put your Kabati link in your Instagram bio',sub:'So your followers find your real Kabati page.',done:!!S.linkShared,act:'stepShare',btn:'Copy link'}]};}

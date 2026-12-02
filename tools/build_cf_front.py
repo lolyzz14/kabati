@@ -502,6 +502,16 @@ rep("choose:function(v){var pro=isPro();", "choose:function(v){if(REAL){if(PLN.s
 rep(" if(S.sheet==='mdrop')h+=mdropSheet();", " if(S.sheet==='mdrop')h+=mdropSheet();\n if(S.sheet==='delacct')h+=delSheet();")
 rep("chip(S.aView==='later','Later · '+(2+S.laterNotes.length),'aView','later')+'</div>';", "chip(S.aView==='later','Later · '+(2+S.laterNotes.length),'aView','later')+(REAL?chip(S.aView==='errors','Errors','aView','errors'):'')+'</div>';")
 rep(" h+=RC?adminChecks():S.aView==='cases'", " h+=RC?adminChecks():REAL&&S.aView==='errors'?adminErrors():S.aView==='cases'")
+# ---- Stage 7b: First shops (see tools/parts/pilot.js, src/pilot.js)
+rep(" if(S.sheet==='delacct')h+=delSheet();", " if(S.sheet==='delacct')h+=delSheet();\n if(S.sheet==='pjoin')h+=pjSheet();\n if(S.sheet==='pfb')h+=fbSheet();")
+rep("chip(!RC&&S.aView!=='cases'&&S.aView!=='later'&&S.aView!=='ring',", "chip(!RC&&S.aView!=='cases'&&S.aView!=='later'&&S.aView!=='ring'&&S.aView!=='pilot'&&S.aView!=='errors',")
+rep("(REAL?chip(S.aView==='errors','Errors','aView','errors'):'')", "(REAL?chip(S.aView==='pilot','Pilot','aView','pilot')+chip(S.aView==='errors','Errors','aView','errors'):'')")
+rep(" h+=RC?adminChecks():REAL&&S.aView==='errors'?adminErrors():", " h+=RC?adminChecks():REAL&&S.aView==='pilot'?adminPilot():REAL&&S.aView==='errors'?adminErrors():")
+rep("""<p class="small muted" style="margin:0 0 14px">No password needed.</p>';""", """<p class="small muted" style="margin:0 0 14px">No password needed.</p>'+pilotSignNote();""")
+rep("""data-a="delOpen">Delete my account</button></p>'""", """data-a="delOpen">Delete my account</button></p><button class="pill" style="width:calc(100% - 44px);margin:0 0 12px" data-a="fbOpen">💬 Send feedback</button>'""")
+rep("installTrust();installPlans();installRider();installErrors();", "installTrust();installPlans();installRider();installErrors();installPilot();")
+assert s.count('ERRORSJS_HERE')==1
+s=s.replace('ERRORSJS_HERE', open('tools/parts/errors.js').read()+'\n'+open('tools/parts/pilot.js').read())
 pl=open('./src/places.js').read().replace('export const ','var ')
 assert 'var COUNTIES' in pl and 'var PLACES' in pl
 s=s.replace('var PLACESJS=PLACESJS_HERE;', pl)
