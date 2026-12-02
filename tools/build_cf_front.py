@@ -196,6 +196,7 @@ ORDERSJS_HERE
 STEPSJS_HERE
 TRUSTJS_HERE
 PLANSJS_HERE
+RIDERJS_HERE
 function realKindBox(D){if(D.stall===undefined){D.stall=!!(MY&&MY.stall);D.stall0=D.stall;D.location=MY&&MY.location||'';D.hours=MY&&MY.hours||'';D.landmark=MY&&MY.landmark||'';D.area=MY&&MY.area||'';}
  var inp2=function(id,k,lab,ph){return '<div class="stack" style="gap:6px"><label class="lbl" for="'+id+'" style="margin:0">'+lab+'</label><input id="'+id+'" type="text" data-in="spDraft.'+k+'" value="'+esc(D[k]||'')+'" placeholder="'+esc(ph)+'" style="width:100%;box-sizing:border-box;font-size:16px;border:2px solid var(--ink);border-radius:12px;padding:12px;background:var(--card);color:var(--ink)"></div>';};
  var h='<div class="stack" style="gap:8px;margin-top:14px"><span class="lbl" style="margin:0">Where do you sell?</span><div class="row" style="gap:6px">'+chip(!D.stall,'📱 Online only','spKind','online')+chip(!!D.stall,'🏪 Online + a shop or stall','spKind','stall')+'</div>';
@@ -469,10 +470,10 @@ import re as _r2
 _m=_r2.search(r"\n rqFake:function\(([^)]*)\)\{", s)
 assert _m, "rqFake"
 s=s[:_m.end()]+'if(REAL)return;'+s[_m.end():]
-import re as _r2
-_m=_r2.search(r"\n riderLink:function\(([^)]*)\)\{", s)
-assert _m, "riderLink"
-s=s[:_m.end()]+"if(REAL){say('A rider link is coming with Kabati Pro. For now, ask the buyer for the code when the parcel is handed over, and type it in here.');return;}"+s[_m.end():]
+# ---- Stage 6d: rider link (see tools/parts/rider.js, src/riders.js, public/rider.html)
+rep("""(isPro()?'<button class="pill sm" data-a="riderLink" data-v="'+o.oid+'">Send the rider a link</button>'""", """(isPro()?riderLinkBtns(o)""")
+rep("""if(t==='rider'){h+='<div class="row">'+field('name'""", """if(t==='rider'){h+=riderChips()+'<div class="row">'+field('name'""")
+rep("""act='<div class="row"><button class="pill green" data-a="sStep" data-v="'+o.oid+'|delivered">'+(o.status==='ready'?'Mark picked up':'Mark delivered')+'</button><button class="pill sm" data-a="sLate" data-v="'+o.oid+'">Running late</button></div>';""", """act='<div class="row"><button class="pill green" data-a="sStep" data-v="'+o.oid+'|delivered">'+(o.status==='ready'?'Mark picked up':'Mark delivered')+'</button><button class="pill sm" data-a="sLate" data-v="'+o.oid+'">Running late</button>'+(REAL&&o.status==='onway'&&o.details&&o.details.type==='rider'?(isPro()?riderLinkBtns(o):'<button class="pill sm" style="opacity:.6" data-a="riderPro">🔒 Rider link · Pro</button>'):'')+'</div>';""")
 assert s.count("TODAY = '2026-11-23'")==1
 s=s.replace("TODAY = '2026-11-23'","TODAY = new Date(Date.now()+3*3600000).toISOString().slice(0,10)")
 rep("function tabbar(defs,cur,action){", "function tabbar(defs,cur,action){defs=defs.map(function(d){return d[2]==='0'?[d[0],d[1],'']:d;});")
@@ -492,7 +493,7 @@ rep("""data-a="bTime" data-v="'+o.oid+'|'+t[2]+'">""", """data-a="bTime" data-v=
 rep("""h+='<div class="row" style="gap:4px"><span class="tiny muted">Demo, see each level:</span>'""", """if(!REAL)h+='<div class="row" style="gap:4px"><span class="tiny muted">Demo, see each level:</span>'""")
 _i = s.rfind("\nrealReset();\nrender();\n")
 assert _i > 0, 'boot'
-s = s[:_i] + "\ninstallTrust();installPlans();" + s[_i:]
+s = s[:_i] + "\ninstallTrust();installPlans();installRider();" + s[_i:]
 # ---- Stage 6a: Plans (see tools/parts/plans.js): Pro alerts open the Plan tab; real "choose" can renew the same plan
 rep("""'+(n.type==='ask'||(REAL&&n.item&&byId(n.item))?""", """'+(n.type==='pro'?'<button class="link tiny" style="padding:0;margin-top:2px" data-a="openPlan">See your plan</button>':n.type==='ask'||(REAL&&n.item&&byId(n.item))?""")
 rep("choose:function(v){var pro=isPro();", "choose:function(v){if(REAL){if(PLN.stk&&PLN.stk.status!=='waiting')PLN.stk=null;S.planManual=false;set({choice:S.choice===v?null:v});return;}var pro=isPro();")
@@ -508,6 +509,7 @@ s=s.replace('ORDERSJS_HERE', open('tools/parts/orders.js').read())
 s=s.replace('STEPSJS_HERE', open('tools/parts/steps.js').read())
 s=s.replace('TRUSTJS_HERE', open('tools/parts/trust.js').read())
 s=s.replace('PLANSJS_HERE', open('tools/parts/plans.js').read())
+s=s.replace('RIDERJS_HERE', open('tools/parts/rider.js').read())
 s=s.replace('var WACC=WACC_HERE;', 'var WACC='+open('tools/data/countries.json').read()+';')
 open(dst, 'w').write(s)
 print('ok', len(s))

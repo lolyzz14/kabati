@@ -8,6 +8,7 @@ import { baleRoutes } from './bales.js';
 import { buyerRoutes, sendRoundups, onFreeAgain } from './buyers.js';
 import { orderRoutes, sweepHolds } from './orders.js';
 import { trustRoutes, refreshTrust } from './trust.js';
+import { riderRoutes } from './riders.js';
 import { planRoutes, planReminders, stkCallback, c2bRoutes, planSweep } from './plans.js';
 
 const SESSION_DAYS = 90;
@@ -23,6 +24,13 @@ export default {
         return await api(request, env, url, ctx);
       }
       if (url.pathname.startsWith('/photos/')) return await photo(request, env, url);
+      // The rider link (Stage 6d): a small page of its own, so it opens fast on any phone.
+      if (/^\/r\/[A-Za-z0-9_-]{16}$/.test(url.pathname)) {
+        const res = await env.ASSETS.fetch(new Request(new URL('/rider', url), request));
+        const h = new Headers(res.headers);
+        h.set('cache-control', 'no-store'); h.set('referrer-policy', 'no-referrer'); h.set('x-robots-tag', 'noindex');
+        return new Response(res.body, { status: res.status, headers: h });
+      }
       return env.ASSETS.fetch(request);
     } catch (err) {
       console.error(err && err.stack || err);
@@ -268,6 +276,7 @@ async function api(request, env, url, ctx) {
   const c2bRes = await c2bRoutes(request, env, url, json); if (c2bRes) return c2bRes;
   const planRes = await planRoutes(request, env, url, { currentUser, json, wait, myShop, isAdmin: u => !!u && adminEmails(env).includes(u.email) }); if (planRes) return planRes;
   const trustRes = await trustRoutes(request, env, url, { currentUser, json, wait, myShop, isAdmin: u => !!u && adminEmails(env).includes(u.email) }); if (trustRes) return trustRes;
+  const riderRes = await riderRoutes(request, env, url, { currentUser, json, wait, myShop }); if (riderRes) return riderRes;
   const orderRes = await orderRoutes(request, env, url, { currentUser, json, wait, myShop, onFree, isAdmin: u => !!u && adminEmails(env).includes(u.email) }); if (orderRes) return orderRes;
   if (url.pathname === '/api/feed') { await sweepHolds(env, wait, onFree); await refreshTrust(env); }
   const baleRes = await baleRoutes(request, env, url, { currentUser, json, myShop }); if (baleRes) return baleRes;

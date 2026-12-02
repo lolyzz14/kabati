@@ -7,7 +7,7 @@
   "assets": {
     "directory": "public",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*", "/photos/*"]
+    "run_worker_first": ["/api/*", "/photos/*", "/r/*"]
   },
   "d1_databases": [{ "binding": "DB", "database_name": "kabati" }],
   "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "kabati-photos" }],

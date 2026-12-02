@@ -3,6 +3,7 @@
 // Kabati never holds money. Kabati makes the delivery code, and only the buyer sees it.
 import { note } from './buyers.js';
 import { caseOut, CTYPES, shopStanding } from './trust.js';
+import { saveRider, joinLiveLink, liveLinks } from './riders.js';
 
 const ID_BASE = 100000;
 const DAY = 86400000;
@@ -103,6 +104,24 @@ function orderOut(o, side) {
   }
   out.rated = !!d.rating;
   return out;
+}
+
+// The buyer's delivery code, typed by the shop or by the rider at the rider link. 5 wrong tries lock it.
+export async function useCode(env, o, d, raw, tell) {
+  if ((o.code_tries || 0) >= 5) return { error: 'Too many wrong tries. The code is locked and the buyer has been told. Ask them to confirm in the app.', status: 429 };
+  const c = String(raw || '').replace(/\D/g, '');
+  if (c.length !== 4) return { error: 'Type the 4-digit code the buyer gives you.' };
+  if (c !== o.dcode) {
+    const tries = (o.code_tries || 0) + 1;
+    await env.DB.prepare('UPDATE orders SET code_tries = ? WHERE id = ?').bind(tries, o.id).run();
+    if (tries >= 5) await tell(o.buyer_user, `The delivery code for your ${d.shopName} order was typed wrong 5 times, so it’s locked. Open Orders to get a new one, or confirm you have the parcel.`);
+    return { error: tries >= 5 ? 'Wrong 5 times. The code is now locked and the buyer has been told.' : `That code doesn’t match. ${5 - tries} tries left.`, tries };
+  }
+  d.log = d.log || {};
+  d.codeOk = true; d.log.delivered = d.log.done = Date.now();
+  await env.DB.prepare('UPDATE orders SET status = ?, data = ?, updated_at = ? WHERE id = ?').bind('done', JSON.stringify(d), Date.now(), o.id).run();
+  await tell(o.buyer_user, `Delivered ✓ Your order from ${d.shopName} is complete.`);
+  return { ok: true };
 }
 
 export async function orderRoutes(request, env, url, { currentUser, json, wait, myShop, onFree, isAdmin }) {
@@ -301,7 +320,9 @@ export async function orderRoutes(request, env, url, { currentUser, json, wait, 
     if (!shop) return json({ reqs: [], orders: [] });
     const rs = (await env.DB.prepare('SELECT * FROM reqs WHERE shop_id = ? AND (status = ? OR updated_at > ?) ORDER BY created_at DESC LIMIT 100').bind(shop.id, 'waiting', now - 14 * DAY).all()).results;
     const os = (await env.DB.prepare("SELECT * FROM orders WHERE shop_id = ? AND (status != 'done' OR updated_at > ?) ORDER BY created_at DESC LIMIT 200").bind(shop.id, now - 30 * DAY).all()).results;
-    return json({ reqs: rs.map(r => reqOut(r, shop, false)), orders: os.map(o => orderOut(o, 'sell')), pay: parse(shop.data, {}).pay || null });
+    const live = await liveLinks(env, shop.id);
+    const outs = os.map(o => { const x = orderOut(o, 'sell'), t = parse(o.data, {}).rlink; if (t && live.has(t)) x.rlink = t; return x; });
+    return json({ reqs: rs.map(r => reqOut(r, shop, false)), orders: outs, pay: parse(shop.data, {}).pay || null });
   }
 
   if (p === '/api/orders' && m === 'GET') {
@@ -335,6 +356,7 @@ export async function orderRoutes(request, env, url, { currentUser, json, wait, 
         ['name', 'phone', 'plate', 'eta', 'company', 'waybill', 'route', 'place', 'hours'].forEach(k => { if (det[k] != null) dd[k] = str(det[k], 120); });
         if (dd.type === 'pickup') dd.code = 'PK-' + (1000 + Math.floor(Math.random() * 9000));
         d.details = dd;
+        if (dd.type === 'rider') { await saveRider(env, shop.id, dd); await joinLiveLink(env, shop.id, d); } else delete d.rlink;
       }
       if (body.eta) { d.details = d.details || {}; d.details.eta = str(body.eta, 80); }
       d.log[to] = Date.now();
@@ -346,19 +368,8 @@ export async function orderRoutes(request, env, url, { currentUser, json, wait, 
     }
     if (act === 'code') {
       if (!isSeller) return json({ error: 'Only the shop or its rider types the code.' }, 403);
-      if ((o.code_tries || 0) >= 5) return json({ error: 'Too many wrong tries. The code is locked and the buyer has been told. Ask them to confirm in the app.' }, 429);
-      const c = String(body.code || '').replace(/\D/g, '');
-      if (c.length !== 4) return json({ error: 'Type the 4-digit code the buyer gives you.' }, 400);
-      if (c !== o.dcode) {
-        const tries = (o.code_tries || 0) + 1;
-        await env.DB.prepare('UPDATE orders SET code_tries = ? WHERE id = ?').bind(tries, o.id).run();
-        if (tries >= 5) await tell(o.buyer_user, `The delivery code for your ${d.shopName} order was typed wrong 5 times, so it’s locked. Open Orders to get a new one, or confirm you have the parcel.`, { shop: d.shopHandle });
-        return json({ error: tries >= 5 ? 'Wrong 5 times. The code is now locked and the buyer has been told.' : `That code doesn’t match. ${5 - tries} tries left.`, tries }, 400);
-      }
-      d.codeOk = true; d.log.delivered = d.log.done = Date.now();
-      await save('done');
-      await tell(o.buyer_user, `Delivered ✓ Your order from ${d.shopName} is complete.`, { shop: d.shopHandle });
-      return json({ ok: true });
+      const r = await useCode(env, o, d, body.code, (uid, text) => tell(uid, text, { shop: d.shopHandle }));
+      return r.error ? json(r, r.status || 400) : json({ ok: true });
     }
     if (act === 'newcode') {
       if (!isBuyer) return json({ error: 'Only the buyer can get a new code.' }, 403);

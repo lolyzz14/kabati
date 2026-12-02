@@ -237,6 +237,29 @@ CREATE TABLE IF NOT EXISTS shop_reports (
 );
 CREATE INDEX IF NOT EXISTS shop_reports_shop ON shop_reports(shop_id, status);
 CREATE INDEX IF NOT EXISTS orders_case ON orders(json_extract(data, '$.case.status'));
+CREATE TABLE IF NOT EXISTS rider_links (
+  token TEXT PRIMARY KEY,
+  shop_id TEXT NOT NULL,
+  rkey TEXT NOT NULL,
+  day TEXT NOT NULL,
+  status TEXT NOT NULL,
+  name TEXT,
+  phone TEXT,
+  expires_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS rider_links_shop ON rider_links(shop_id, rkey, day);
+CREATE TABLE IF NOT EXISTS riders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  shop_id TEXT NOT NULL,
+  rkey TEXT NOT NULL,
+  name TEXT NOT NULL,
+  phone TEXT,
+  plate TEXT,
+  used_at INTEGER NOT NULL,
+  UNIQUE (shop_id, rkey)
+);
 `;
 
 // Columns added after the first release. Each runs once; "duplicate column" errors are ignored.
