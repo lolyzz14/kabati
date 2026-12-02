@@ -109,7 +109,7 @@ export async function riderRoutes(request, env, url, { currentUser, json, wait, 
       const drops = os.map(dropOut).sort((a, b) => (a.status === 'onway' ? 0 : 1) - (b.status === 'onway' ? 0 : 1));
       return json({ shop: shopName, rider: l.name || '', day: l.day, drops });
     }
-    if (m !== 'POST' || !mR[3]) return json({ error: 'Not found.' }, 404);
+    if (m !== 'POST' || !mR[3]) return json({ error: 'We couldn’t find that. Refresh the page and try again.' }, 404);
     const o = os.find(x => x.id === Number(mR[2]));
     if (!o) return json({ error: 'This delivery isn’t on your link any more. Call the shop.' }, 404);
     const d = parse(o.data, {});
@@ -151,7 +151,7 @@ export async function riderRoutes(request, env, url, { currentUser, json, wait, 
       await tell(shop.owner_id, `${rider} is at ${buyerFirst}’s place (${ref(d)}) and can’t reach them. We told ${d.buyer}.`, d.shopHandle);
       return json({ ok: true });
     }
-    return json({ error: 'Not found.' }, 404);
+    return json({ error: 'We couldn’t find that. Refresh the page and try again.' }, 404);
   }
 
   // ---------- the seller ----------
@@ -170,7 +170,7 @@ export async function riderRoutes(request, env, url, { currentUser, json, wait, 
       const rs = (await env.DB.prepare('SELECT id, name, phone, plate FROM riders WHERE shop_id = ? ORDER BY used_at DESC LIMIT 20').bind(shop.id).all()).results;
       return json({ riders: rs, pro: true });
     }
-    return json({ error: 'Not found.' }, 404);
+    return json({ error: 'We couldn’t find that. Refresh the page and try again.' }, 404);
   }
 
   if (mL && m === 'POST') {
@@ -209,5 +209,5 @@ export async function riderRoutes(request, env, url, { currentUser, json, wait, 
     }
     return json({ ok: true, token: l.token, path: '/r/' + l.token, drops: n, rider: str(d.details.name, 60), phone: normPhone(d.details.phone) });
   }
-  return json({ error: 'Not found.' }, 404);
+  return json({ error: 'We couldn’t find that. Refresh the page and try again.' }, 404);
 }

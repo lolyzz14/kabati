@@ -260,6 +260,19 @@ CREATE TABLE IF NOT EXISTS riders (
   used_at INTEGER NOT NULL,
   UNIQUE (shop_id, rkey)
 );
+CREATE TABLE IF NOT EXISTS errors (
+  sig TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  where_ TEXT,
+  msg TEXT NOT NULL,
+  detail TEXT,
+  user_id TEXT,
+  phone TEXT,
+  n INTEGER NOT NULL DEFAULT 1,
+  first_at INTEGER NOT NULL,
+  last_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS errors_last ON errors(last_at);
 `;
 
 // Columns added after the first release. Each runs once; "duplicate column" errors are ignored.

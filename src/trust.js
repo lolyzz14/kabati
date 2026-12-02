@@ -351,7 +351,7 @@ export async function trustRoutes(request, env, url, { currentUser, json, myShop
       await tell(o.buyer_user, `${d.shopName} disagrees with your complaint and sent their proof. Kabati will compare both sides and decide.`, d.shopHandle);
       return json({ ok: true });
     }
-    return json({ error: 'Unknown step.' }, 400);
+    return json({ error: 'That didn’t work. Refresh the page and try again.' }, 400);
   }
 
   // ----- "Already sold?" -----
@@ -441,7 +441,7 @@ export async function trustRoutes(request, env, url, { currentUser, json, myShop
 
   // ----- admin -----
   if (p.startsWith('/api/admin/trust')) {
-    if (!isAdmin(u)) return json({ error: 'Admins only.' }, 403);
+    if (!isAdmin(u)) return json({ error: 'Only Kabati staff can do this.' }, 403);
     if (p === '/api/admin/trust/cases' && m === 'GET') {
       await refreshTrust(env);
       const os = (await env.DB.prepare("SELECT o.*, s.handle FROM orders o JOIN shops s ON s.id = o.shop_id WHERE json_extract(o.data, '$.case.status') IS NOT NULL ORDER BY (json_extract(o.data, '$.case.status') = 'kabati') DESC, o.updated_at DESC LIMIT 200").all()).results;
@@ -514,5 +514,5 @@ export async function trustRoutes(request, env, url, { currentUser, json, myShop
       return json({ notes: L });
     }
   }
-  return json({ error: 'Not found.' }, 404);
+  return json({ error: 'We couldn’t find that. Refresh the page and try again.' }, 404);
 }

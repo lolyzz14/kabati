@@ -244,7 +244,7 @@ export async function buyerRoutes(request, env, url, { currentUser, json, wait }
   if (p === '/api/push/sub' && m === 'POST') {
     const s = body.sub || {};
     const endpoint = str(s.endpoint, 600), p256dh = str(s.keys && s.keys.p256dh, 200), auth = str(s.keys && s.keys.auth, 100);
-    if (!/^https:\/\//.test(endpoint) || !p256dh || !auth) return json({ error: 'That didn’t work. Try again.' }, 400);
+    if (!/^https:\/\//.test(endpoint) || !p256dh || !auth) return json({ error: 'Phone alerts couldn’t turn on. Try again.' }, 400);
     await env.DB.prepare('INSERT INTO push_subs (endpoint, user_id, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth').bind(endpoint, u.id, p256dh, auth, Date.now()).run();
     if (body.test) await pushTo(env, u.id, { title: 'Kabati', body: 'Alerts are on. We’ll let you know when something you’d like arrives.', url: '/?alerts=1', tag: 'welcome' });
     return json({ ok: true });
@@ -253,5 +253,5 @@ export async function buyerRoutes(request, env, url, { currentUser, json, wait }
     await env.DB.prepare('DELETE FROM push_subs WHERE endpoint = ? AND user_id = ?').bind(str(body.endpoint, 600), u.id).run();
     return json({ ok: true });
   }
-  return json({ error: 'Not found.' }, 404);
+  return json({ error: 'We couldn’t find that. Refresh the page and try again.' }, 404);
 }

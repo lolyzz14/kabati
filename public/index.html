@@ -316,8 +316,8 @@ function placeBox(D,inKey,target,label,id){var picked=!!D.pick,res=picked?[]:plF
  else h+='<p class="tiny muted" style="margin:0">Then tap it in the list. Every ward in Kenya is here.</p>';
  return h+'</div>';}
 function plPickFrom(v){var n=Number(v);if(n<0){var ci=-1-n;return {n:COUNTIES[ci],c:ci,cons:'',k:'c'};}var p=PLACES[n];return p?{n:p[0],c:p[1],cons:p[2],k:p[3]}:null;}
-var KBUILD='02 Dec 15:34';var REAL=true,REALOK=false,MY=null,MYLOADED=false,FULL={},SHOPDRAFT={ig:'',name:'',city:'',pick:null,area:'',wa:'',waC:'KE'},SHOPBUSY=false;
-function api(path,opts){opts=opts||{};opts.credentials='same-origin';if(opts.body&&typeof opts.body!=='string'&&!(opts.body instanceof Blob)){opts.headers=Object.assign({'content-type':'application/json'},opts.headers||{});opts.body=JSON.stringify(opts.body);}return fetch(path,opts).then(function(r){return r.json().catch(function(){return {};}).then(function(d){if(!r.ok)throw new Error(d.error||'Something went wrong. Please try again.');return d;});});}
+var KBUILD='02 Dec 16:17';var REAL=true,REALOK=false,MY=null,MYLOADED=false,FULL={},SHOPDRAFT={ig:'',name:'',city:'',pick:null,area:'',wa:'',waC:'KE'},SHOPBUSY=false;
+function api(path,opts){opts=opts||{};opts.credentials='same-origin';if(opts.body&&typeof opts.body!=='string'&&!(opts.body instanceof Blob)){opts.headers=Object.assign({'content-type':'application/json'},opts.headers||{});opts.body=JSON.stringify(opts.body);}return fetch(path,opts).then(function(r){return r.json().catch(function(){return {};}).then(function(d){if(!r.ok)throw new Error(d.error||(r.status>=500?'Kabati is having a problem. Try again in a minute.':r.status===429?'Too many tries. Wait a minute and try again.':'Something went wrong. Please try again.'));return d;});},function(){throw new Error(navigator.onLine===false?'No internet connection. Check it and try again.':'Couldn’t reach Kabati. Check your internet and try again.');});}
 function realShop(sh){return {handle:sh.ig?'@'+sh.ig:(sh.name||sh.handle),name:sh.name,code:sh.code,since:String(sh.since),area:sh.area||'',location:(function(){var lb=sh.place&&sh.place!==sh.city?sh.place+', '+sh.city:sh.city;return sh.stall?[sh.location,sh.area&&sh.area!==sh.place?sh.area:'',lb].filter(Boolean).join(', '):(lb?'Online only · sends from '+lb:'');})(),igName:sh.ig||'',switched:sh.switched||null,waNum:sh.wa||'',waOk:!!sh.waOk,hours:sh.hours||'',landmark:sh.landmark||'',deliv:[],delivery:'',buyers:0,back:0,sales:0,level:'New',stall:!!sh.stall,ig:!!sh.ig,wa:!!sh.wa,waNum:sh.wa||'',reviewsOn:true,reviews:[],real:true};}
 function realMeta(sh){return {city:sh.place&&sh.place!==sh.city?sh.place+', '+sh.city:(sh.city||'Nairobi'),days:sh.days||['mon','tue','wed','thu','fri','sat'],cutoff:sh.cutoff||'',showArea:!!sh.stall&&sh.showArea!==false,logo:sh.logo||'',col:'#1A1410'};}
 function realPiece(it){var home=it.cat==='home'||it.cat==='pillow';return {id:it.id,rid:it.rid,shop:it.shop,code:it.code,name:it.name,price:it.price,cat:home?'pillow':it.cat,sub:it.sub,size:home?null:it.size,home:home,g:typeof it.size==='string'?'m':'w',cond:it.cond,tone:it.tone,hours:Math.max(1,Math.round((Date.now()-it.created)/3600000)),wants:it.wants||0,pricey:it.pricey||0,offer:it.offer||0,img:it.photos[0]||null,imgs:it.photos.length?it.photos:null,sold:it.status==='sold',srvHold:it.status==='hold'};}
@@ -1735,6 +1735,98 @@ function installRider(){if(!REAL)return;
  var _sd=ordSendDetails;ordSendDetails=function(v){var F=S.sForm,isR=F.type==='rider'&&isPro();var r=_sd.apply(this,arguments);if(isR)setTimeout(loadRiders,1500);return r;};
 }
 
+// ---- Stage 7a: plain error messages, offline note, error reports to Admin → Errors, delete account, small photo copies.
+// Server: src/errors.js (error log), src/account.js (delete account), src/worker.js (/api/photos?of=, /photos/...?v=m).
+
+// Technical messages from the browser never reach the screen: they become plain words.
+var NET_MSG='No internet connection. Check it and try again.';
+var GENERIC_MSG='Something went wrong. Please try again.';
+function plainMsg(m){m=String(m||'');
+ if(/failed to fetch|load failed|networkerror|network request failed|the internet connection appears|network connection was lost/i.test(m))return navigator.onLine===false?NET_MSG:'Couldn’t reach Kabati. Check your internet and try again.';
+ if(/is not a function|is not defined|\bundefined\b|\bnull\b|unexpected token|json|syntaxerror|typeerror|referenceerror|rangeerror|quota|\bobject\b|NaN|cannot read|can't find variable|is not iterable|maximum call stack/i.test(m))return GENERIC_MSG;
+ return m||GENERIC_MSG;}
+
+// ---- error reports (Admin → Errors). At most 5 per page load; nothing personal beyond who is signed in.
+var ERRN=0;
+function errWhere(){try{return [S.mode,S.mode==='buyer'?S.screen:S.mode==='seller'?S.sTab:S.aView,S.sheet?'sheet '+S.sheet:''].filter(Boolean).join(' / ')+' · version '+KBUILD;}catch(e){return 'start-up · version '+(typeof KBUILD!=='undefined'?KBUILD:'?');}}
+function reportErr(msg,stack){if(ERRN>=5)return;msg=String(msg||'');
+ if(!msg||/^Script error\.?$/.test(msg)||/ResizeObserver loop/.test(msg))return; // other sites' scripts and harmless browser notes
+ ERRN++;try{fetch('/api/errors',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({where:errWhere(),msg:msg.slice(0,300),stack:String(stack||'').slice(0,1500)}),keepalive:true}).catch(function(){});}catch(e){}}
+
+// ---- offline note: a thin bar at the top while the phone has no connection.
+function offlineBar(){var b=document.getElementById('kboff');var off=navigator.onLine===false;
+ if(off&&!b){b=document.createElement('div');b.id='kboff';b.setAttribute('role','status');b.style.cssText='position:fixed;left:0;right:0;top:0;z-index:9999;background:#1A1410;color:#FBF7F0;font:600 13px/1.4 -apple-system,Helvetica,Arial,sans-serif;text-align:center;padding:calc(env(safe-area-inset-top,0px) + 6px) 12px 6px';b.textContent='You’re offline. Kabati will catch up when you’re back.';document.body.appendChild(b);}
+ else if(!off&&b){b.remove();if(ME.user){loadNotes();reloadOrders();}loadMine();}}
+
+// ---- small photo copies (speed): the phone makes an 800px copy of each photo it uploads.
+// The app shows the small copy; the full photo stays for zooming, Instagram and the sale designer.
+function smallCopy(blob,cb){var u=URL.createObjectURL(blob);var im=new Image();im.onload=function(){URL.revokeObjectURL(u);var sc=Math.min(1,800/Math.max(im.width,im.height));if(sc>=1&&blob.size<150000){cb(null);return;}
+  var cv=document.createElement('canvas');cv.width=Math.round(im.width*sc);cv.height=Math.round(im.height*sc);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);
+  cv.toBlob(function(b){if(b&&b.type==='image/webp')cb(b);else cv.toBlob(function(j){cb(j);},'image/jpeg',0.72);},'image/webp',0.72);};
+ im.onerror=function(){URL.revokeObjectURL(u);cb(null);};im.src=u;}
+function smallPics(h){return h.replace(/(src="|url\(['"]?)(\/photos\/[^"'?)\s]+)(["')])/g,'$1$2?v=m$3');}
+
+// ---- Admin → Errors
+var ERRS={list:null,busy:false,open:{}};
+function errLoad(){if(ERRS.busy)return;ERRS.busy=true;api('/api/admin/errors').then(function(d){ERRS.list=d.list||[];ERRS.keep=d.keepDays;ERRS.busy=false;render();}).catch(function(e){ERRS.busy=false;ERRS.list=[];say(e.message);});}
+function adminErrors(){if(ERRS.list===null){errLoad();return '<main class="wrap" style="margin-top:12px"><p class="small muted">Loading…</p></main>';}
+ var L=ERRS.list,K={server:'Server',cron:'Timed job',phone:'Phone'};
+ var h='<main class="wrap stack" style="margin-top:6px"><h1 class="h1">Errors</h1><p class="small muted" style="margin:0;line-height:1.5">Things that went wrong in the app, on the server or in the timed jobs. The same error is counted on one line. Lines are removed after '+(ERRS.keep||30)+' days, or when you tap Clear.</p>';
+ if(!L.length)return h+'<div class="card"><p class="small" style="margin:0">✓ No errors. All quiet.</p></div><button class="pill sm" data-a="errRefresh">Check again</button></main>';
+ h+='<div class="row" style="gap:6px"><button class="pill sm" data-a="errRefresh">Refresh</button><button class="pill sm" data-a="errClearAll">Clear all</button></div>';
+ L.forEach(function(e){var op=ERRS.open[e.sig];
+  h+='<article class="card stack" style="gap:6px"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:nowrap"><span class="tiny" style="font-weight:700">'+esc(K[e.kind]||e.kind)+(e.n>1?' · '+e.n+' times':'')+'</span><span class="tiny muted">'+esc(ago(e.last))+'</span></div>'
+   +'<p class="small" style="margin:0;font-weight:700;word-break:break-word">'+esc(e.msg)+'</p>'
+   +'<p class="tiny muted" style="margin:0;word-break:break-word">'+esc(e.where||'')+(e.phone?' · '+esc(e.phone):'')+(e.email?' · '+esc(e.email):'')+(e.n>1?' · first '+esc(ago(e.first)):'')+'</p>'
+   +(op&&e.detail?'<pre class="tiny" style="margin:0;white-space:pre-wrap;word-break:break-word;background:var(--bg);border-radius:8px;padding:8px;max-height:220px;overflow:auto">'+esc(e.detail)+'</pre>':'')
+   +'<div class="row" style="gap:6px">'+(e.detail?'<button class="pill sm" data-a="errMore" data-v="'+esc(e.sig)+'">'+(op?'Hide details':'Details')+'</button>':'')+'<button class="pill sm" data-a="errClear" data-v="'+esc(e.sig)+'">Clear</button></div></article>';});
+ return h+'</main>';}
+
+// ---- Delete my account (⋯ menu → Delete my account)
+var DEL={state:'',msg:'',shop:'',email:''};
+function delSheet(){var h='<p class="h2" style="margin:0 44px 8px 0">Delete your account?</p>';
+ if(DEL.state==='checking')return h+'<p class="small muted">Checking…</p>';
+ if(DEL.state==='blocked')return h+'<p class="small" style="margin:0 0 12px;line-height:1.6">'+esc(DEL.msg)+'</p><button class="pill dark" style="width:100%" data-a="closeSheet">OK</button>';
+ h+='<p class="small" style="margin:0 0 10px;line-height:1.6">This deletes <strong>'+esc(DEL.email)+'</strong> from Kabati'+(DEL.shop?', and closes your shop <strong>'+esc(DEL.shop)+'</strong>':'')+'. You can’t undo it.</p>'
+  +'<ul class="small" style="margin:0 0 10px;padding-left:18px;line-height:1.6"><li>Gone straight away: your account, saves, follows, alerts, sizes'+(DEL.shop?', your shop, its pieces, photos, bales and saved riders':' and photos')+'.</li>'
+  +(DEL.shop?'<li>Any Pro time left ends. Kabati doesn’t refund it.</li>':'')
+  +'<li>Kept without your name or phone: finished orders (the other side’s record), ratings and complaint records, and payment records.</li></ul>'
+  +'<p class="tiny muted" style="margin:0 0 12px;line-height:1.5">More in our <a href="/privacy.html" style="color:inherit">privacy policy</a>.</p>';
+ return h+'<button class="pill" style="width:100%;background:#B4232A;color:#fff;border-color:#B4232A;min-height:48px" data-a="delGo"'+(DEL.state==='busy'?' disabled':'')+'>'+(DEL.state==='busy'?'Deleting…':'Yes, delete my account')+'</button><button class="pill" style="width:100%;margin-top:8px" data-a="closeSheet">Keep my account</button>';}
+
+function installErrors(){
+ window.addEventListener('error',function(e){reportErr(e.message,e.error&&e.error.stack||((e.filename||'')+':'+(e.lineno||'')));});
+ window.addEventListener('unhandledrejection',function(e){var r=e.reason;var m=r&&r.message||String(r);if(/failed to fetch|load failed|networkerror/i.test(m))return;reportErr('Promise: '+m,r&&r.stack);});
+ window.addEventListener('online',offlineBar);window.addEventListener('offline',offlineBar);offlineBar();
+ // Every message shown on screen goes through say(): keep it plain.
+ var _say=say;say=function(m){var p=plainMsg(m);if(p!==String(m||''))reportErr('Shown to user as “'+p+'”: '+m);return _say(p);};
+ // If a screen fails to draw, show a way out instead of a blank page.
+ var _render=render;render=function(){try{return _render.apply(this,arguments);}catch(e){reportErr('Screen failed: '+(e&&e.message),e&&e.stack);
+  var root=document.getElementById('app');if(root)root.innerHTML='<main class="wrap stack" style="margin-top:40px;text-align:center"><p class="h2" style="margin:0">Something went wrong on this screen</p><p class="small muted" style="margin:0">We’ve been told. You can go back to the start, or reload.</p><div class="row" style="justify-content:center;gap:8px"><button class="pill dark" data-a="errHome">Back to start</button><button class="pill" data-a="errReload">Reload</button></div></main>';
+  var ly=document.getElementById('layer');if(ly)ly.innerHTML='';}};
+ A.errHome=function(){S.sheet=null;S.mode='buyer';S.screen='feed';S.sTab='home';S.aView='checks';render();window.scrollTo(0,0);};
+ A.errReload=function(){location.reload();};
+ // Small photo copies: upload one next to every photo, and show them in the app.
+ upload=function(blob){return api('/api/photos',{method:'POST',headers:{'content-type':blob.type||'image/jpeg'},body:blob}).then(function(d){
+   return new Promise(function(res){smallCopy(blob,function(sm){if(!sm){res(d.url);return;}
+    api('/api/photos?of='+encodeURIComponent(d.url.slice(8)),{method:'POST',headers:{'content-type':sm.type},body:sm}).catch(function(){}).then(function(){res(d.url);});});});});};
+ var _rt=realText;realText=function(h){return smallPics(_rt(h));};
+ var _sv=sheetView;sheetView=function(){return smallPics(_sv());};
+ // Test hook, only on a computer running Kabati locally (never on the live site).
+ if(location.hostname==='localhost')window.__kb={api:function(){return api.apply(null,arguments);},say:function(m){say(m);},upload:function(b){return upload(b);},S:function(){return S;},render:function(){render();}};
+ // Admin → Errors
+ A.errRefresh=function(){ERRS.list=null;render();};
+ A.errMore=function(v){ERRS.open[v]=!ERRS.open[v];render();};
+ A.errClear=function(v){ERRS.list=(ERRS.list||[]).filter(function(e){return e.sig!==v;});render();api('/api/admin/errors',{method:'POST',body:{sig:v}}).catch(function(e){say(e.message);});};
+ A.errClearAll=function(){ERRS.list=[];render();api('/api/admin/errors',{method:'POST',body:{all:true}}).catch(function(e){say(e.message);});};
+ // Delete account
+ A.delOpen=function(){if(!ME.user)return;DEL={state:'checking',msg:'',shop:'',email:ME.user.email};S.sheet='delacct';render();
+  api('/api/me/delete').then(function(d){DEL.state=d.ok?'ask':'blocked';DEL.msg=d.blocked||'';DEL.shop=d.shop||'';DEL.email=d.email||DEL.email;render();}).catch(function(e){S.sheet=null;render();say(e.message);});};
+ A.delGo=function(){DEL.state='busy';render();api('/api/me/delete',{method:'POST',body:{confirm:'DELETE'}}).then(function(){
+   try{localStorage.clear();}catch(e){}ME.user=null;MY=null;S.sheet=null;S.mode='buyer';render();say('Your account is deleted. Thank you for using Kabati.');setTimeout(function(){location.href='/';},2500);
+  }).catch(function(e){DEL.state='blocked';DEL.msg=e.message;render();});};
+}
+
 function realKindBox(D){if(D.stall===undefined){D.stall=!!(MY&&MY.stall);D.stall0=D.stall;D.location=MY&&MY.location||'';D.hours=MY&&MY.hours||'';D.landmark=MY&&MY.landmark||'';D.area=MY&&MY.area||'';}
  var inp2=function(id,k,lab,ph){return '<div class="stack" style="gap:6px"><label class="lbl" for="'+id+'" style="margin:0">'+lab+'</label><input id="'+id+'" type="text" data-in="spDraft.'+k+'" value="'+esc(D[k]||'')+'" placeholder="'+esc(ph)+'" style="width:100%;box-sizing:border-box;font-size:16px;border:2px solid var(--ink);border-radius:12px;padding:12px;background:var(--card);color:var(--ink)"></div>';};
  var h='<div class="stack" style="gap:8px;margin-top:14px"><span class="lbl" style="margin:0">Where do you sell?</span><div class="row" style="gap:6px">'+chip(!D.stall,'📱 Online only','spKind','online')+chip(!!D.stall,'🏪 Online + a shop or stall','spKind','stall')+'</div>';
@@ -2097,8 +2189,8 @@ function adminChecks(){if(!ADM.state)setTimeout(admLoad,0);var h='<main class="w
  return h+'</div></main>';}
 function adminView(){
  var h=topBar('admin');
- if(REAL&&!S.admV){S.aView='checks';S.admV=1;}var RC=REAL&&S.aView==='checks';h+='<div class="wrap row" style="gap:6px;margin-top:6px">'+(REAL?chip(RC,'Checks','aView','checks'):'')+chip(!RC&&S.aView!=='cases'&&S.aView!=='later'&&S.aView!=='ring','Gift Pro','aView','pro')+chip(S.aView==='cases','Complaint cases','aView','cases')+chip(S.aView==='ring','Suspicious','aView','ring')+chip(S.aView==='later','Later · '+(2+S.laterNotes.length),'aView','later')+'</div>';
- h+=RC?adminChecks():S.aView==='cases'?adminCases():S.aView==='later'?adminLater():S.aView==='ring'?adminRing():adminPro();
+ if(REAL&&!S.admV){S.aView='checks';S.admV=1;}var RC=REAL&&S.aView==='checks';h+='<div class="wrap row" style="gap:6px;margin-top:6px">'+(REAL?chip(RC,'Checks','aView','checks'):'')+chip(!RC&&S.aView!=='cases'&&S.aView!=='later'&&S.aView!=='ring','Gift Pro','aView','pro')+chip(S.aView==='cases','Complaint cases','aView','cases')+chip(S.aView==='ring','Suspicious','aView','ring')+chip(S.aView==='later','Later · '+(2+S.laterNotes.length),'aView','later')+(REAL?chip(S.aView==='errors','Errors','aView','errors'):'')+'</div>';
+ h+=RC?adminChecks():REAL&&S.aView==='errors'?adminErrors():S.aView==='cases'?adminCases():S.aView==='later'?adminLater():S.aView==='ring'?adminRing():adminPro();
  return h;
 }
 // ---- Rating rings: who buys where (demo data; the real app reads paid, delivered orders)
@@ -2280,7 +2372,7 @@ function sheetView(){
    h+='<p class="tiny muted" style="margin:12px 0 6px;line-height:1.5">You’ll have 14 days to change your mind. After that it can’t be undone.</p><label class="lbl" for="delt">Type DELETE to confirm</label><input id="delt" type="text" autocomplete="off" data-in="delType" data-live="1" value="'+esc(S.delType)+'" placeholder="DELETE"'+(bl?' disabled':'')+'><button class="pill" style="width:100%;margin-top:10px;border-color:var(--rust);background:'+(S.delType.trim().toUpperCase()==='DELETE'&&!bl?'var(--rust)':'transparent')+';color:'+(S.delType.trim().toUpperCase()==='DELETE'&&!bl?'var(--paper)':'var(--rust)')+'" data-a="delAccount">'+(role==='seller'?'Delete shop account':'Delete my account')+'</button>';}
  }
  if(S.sheet==='mode'){
-  h+=(ME.user?'<div class="card row" style="justify-content:space-between;align-items:center;flex-wrap:nowrap;gap:10px;margin:0 44px 12px 0"><span class="small" style="min-width:0;overflow:hidden;text-overflow:ellipsis">Signed in as<br><strong>'+esc(ME.user.email)+'</strong></span><button class="pill sm" data-a="signOut">Sign out</button></div>':'<button class="pill dark" style="width:calc(100% - 44px);margin:0 0 12px" data-a="signInOpen">Sign in</button>')+'<p class="h2" style="margin:0 0 4px">View the app as</p><p class="small muted" style="margin:0 0 12px">Switch between shopping and selling any time. <span style="opacity:.6">· Version '+KBUILD+' · <a href="/privacy.html" style="color:inherit">Privacy</a></span></p>'+[['buyer','Buyer','Browse, react, order and track'],['seller','Seller','Dashboard, orders, Pro plan, launch kit']].concat(ME.user&&ME.user.admin?[['admin','Admin','Gift Pro, cases, suspicious shops']]:[]).map(function(m){var on=S.mode===m[0];return '<button data-a="setMode" data-v="'+m[0]+'" aria-pressed="'+on+'" style="display:block;width:100%;text-align:left;padding:14px;margin-bottom:8px;border-radius:14px;border:1.5px solid var(--ink);background:'+(on?'var(--ink)':'var(--card)')+';color:'+(on?'var(--paper)':'var(--ink)')+'"><strong>'+m[1]+'</strong><span class="tiny" style="display:block;opacity:.8">'+m[2]+'</span></button>';}).join('')+(REAL?'<button data-a="helpOpen" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:14px;margin:4px 0 8px;border-radius:14px;border:1.5px solid var(--ink);background:var(--card);color:var(--ink)"><span style="font-size:22px">❓</span><span><strong>Help &amp; questions</strong><span class="tiny" style="display:block;opacity:.8">How to do things on Kabati</span></span></button>':'')+(REAL?'<button data-a="inviteOpen" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:14px;margin:4px 0 12px;border-radius:14px;border:1.5px dashed var(--ink);background:var(--card);color:var(--ink)"><span style="font-size:22px">💌</span><span><strong>Invite a shop to Kabati</strong><span class="tiny" style="display:block;opacity:.8">Ask a shop you love on Instagram to join</span></span></button>':'')+'<div class="card stack" style="gap:8px;margin:6px 0 4px"><p class="small" style="margin:0;font-weight:700">Test accounts</p><div class="row" style="gap:6px;align-items:center"><span class="small" style="width:56px">Buyer</span>'+chip(!hasPlus(),'Free','tier','b|free')+chip(hasPlus(),'Plus','tier','b|plus')+'</div><div class="row" style="gap:6px;align-items:center"><span class="small" style="width:56px">Seller</span>'+chip(!isPro(),'Free','tier','s|free')+chip(isPro(),'Pro','tier','s|pro')+'</div><p class="tiny muted" style="margin:0">Switch any time. Nothing you’ve saved is lost.</p></div>'+'<p class="small" style="margin:10px 0 6px;font-weight:700">For testing</p><button class="pill sm" style="width:100%;margin-bottom:8px" data-a="goClaim">Demo: open a purchase link</button><button class="link tiny" style="font-weight:400" data-a="resetDemo">Reset the demo to the start</button><p class="tiny muted" style="margin:6px 0 0">Test version with sample shops. Your taps are remembered on this phone.</p>';
+  h+=(ME.user?'<div class="card row" style="justify-content:space-between;align-items:center;flex-wrap:nowrap;gap:10px;margin:0 44px 12px 0"><span class="small" style="min-width:0;overflow:hidden;text-overflow:ellipsis">Signed in as<br><strong>'+esc(ME.user.email)+'</strong></span><button class="pill sm" data-a="signOut">Sign out</button></div><p style="margin:-6px 44px 12px 0;text-align:right"><button class="link tiny" style="font-weight:400;opacity:.75" data-a="delOpen">Delete my account</button></p>':'<button class="pill dark" style="width:calc(100% - 44px);margin:0 0 12px" data-a="signInOpen">Sign in</button>')+'<p class="h2" style="margin:0 0 4px">View the app as</p><p class="small muted" style="margin:0 0 12px">Switch between shopping and selling any time. <span style="opacity:.6">· Version '+KBUILD+' · <a href="/privacy.html" style="color:inherit">Privacy</a></span></p>'+[['buyer','Buyer','Browse, react, order and track'],['seller','Seller','Dashboard, orders, Pro plan, launch kit']].concat(ME.user&&ME.user.admin?[['admin','Admin','Gift Pro, cases, suspicious shops']]:[]).map(function(m){var on=S.mode===m[0];return '<button data-a="setMode" data-v="'+m[0]+'" aria-pressed="'+on+'" style="display:block;width:100%;text-align:left;padding:14px;margin-bottom:8px;border-radius:14px;border:1.5px solid var(--ink);background:'+(on?'var(--ink)':'var(--card)')+';color:'+(on?'var(--paper)':'var(--ink)')+'"><strong>'+m[1]+'</strong><span class="tiny" style="display:block;opacity:.8">'+m[2]+'</span></button>';}).join('')+(REAL?'<button data-a="helpOpen" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:14px;margin:4px 0 8px;border-radius:14px;border:1.5px solid var(--ink);background:var(--card);color:var(--ink)"><span style="font-size:22px">❓</span><span><strong>Help &amp; questions</strong><span class="tiny" style="display:block;opacity:.8">How to do things on Kabati</span></span></button>':'')+(REAL?'<button data-a="inviteOpen" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:14px;margin:4px 0 12px;border-radius:14px;border:1.5px dashed var(--ink);background:var(--card);color:var(--ink)"><span style="font-size:22px">💌</span><span><strong>Invite a shop to Kabati</strong><span class="tiny" style="display:block;opacity:.8">Ask a shop you love on Instagram to join</span></span></button>':'')+'<div class="card stack" style="gap:8px;margin:6px 0 4px"><p class="small" style="margin:0;font-weight:700">Test accounts</p><div class="row" style="gap:6px;align-items:center"><span class="small" style="width:56px">Buyer</span>'+chip(!hasPlus(),'Free','tier','b|free')+chip(hasPlus(),'Plus','tier','b|plus')+'</div><div class="row" style="gap:6px;align-items:center"><span class="small" style="width:56px">Seller</span>'+chip(!isPro(),'Free','tier','s|free')+chip(isPro(),'Pro','tier','s|pro')+'</div><p class="tiny muted" style="margin:0">Switch any time. Nothing you’ve saved is lost.</p></div>'+'<p class="small" style="margin:10px 0 6px;font-weight:700">For testing</p><button class="pill sm" style="width:100%;margin-bottom:8px" data-a="goClaim">Demo: open a purchase link</button><button class="link tiny" style="font-weight:400" data-a="resetDemo">Reset the demo to the start</button><p class="tiny muted" style="margin:6px 0 0">Test version with sample shops. Your taps are remembered on this phone.</p>';
  }
  if(S.sheet==='tpl'){
   var act2=(S.sales||[]).filter(function(x){return x.shop==='mtumba_queen'&&x.ends>=TODAY;});var sl2=act2.filter(function(x){return x.id===S.shareSale;})[0]||act2[0];
@@ -2299,6 +2391,7 @@ function sheetView(){
  if(S.sheet==='postNow'||S.sheet==='postMusic')h+=postSheet();
  if(S.sheet==='peek')h+=peekSheet();
  if(S.sheet==='mdrop')h+=mdropSheet();
+ if(S.sheet==='delacct')h+=delSheet();
  if(S.sheet==='issue'){var io=S.orders.filter(function(x){return x.oid===S.issueOrder;})[0];var C=S.cDraft;var got=io&&(io.codeOk||io.status==='delivered'||io.status==='done');
   if(C.review){var tt=(CTYPE.filter(function(x){return x[0]===C.type;})[0]||['',''])[1];var dd=Object.keys(C.diff).filter(function(k){return C.diff[k];});
    h+='<p class="h2" style="margin:0 44px 8px 0">Send this complaint to '+esc(io?io.shop:'the shop')+'?</p><div class="card stack" style="gap:6px"><p class="small" style="margin:0"><strong>'+esc(tt)+'</strong></p>'+(dd.length?'<p class="small" style="margin:0">'+esc(dd.join(', '))+'</p>':'')+(C.photos?'<p class="small" style="margin:0">'+C.photos+' photo'+(C.photos>1?'s':'')+'</p>':'')+(C.note?'<p class="small" style="margin:0;font-style:italic">“'+esc(C.note)+'”</p>':'')+'<p class="small" style="margin:0">Contact me on '+(C.contact==='ig'?'Instagram DM':'WhatsApp')+'</p></div><p class="small" style="margin:10px 0;line-height:1.5">The shop gets 48 hours to respond and can contact you to sort it out. Kabati sees the whole order record. False complaints count against your account.</p><div class="row"><button class="pill" data-a="cEdit">Edit</button><button class="pill dark" style="flex:1" data-a="cSend">Yes, send it</button></div>';}
@@ -2892,7 +2985,7 @@ if(ME.user&&ME.user.welcome&&!S.sheet)S.sheet='welcome';loadLearned();NOTES.leng
 (function(){var q=new URLSearchParams(location.search),iv=q.get('invite');if(iv&&/^[a-z0-9._]{2,30}$/.test(iv)){INVITED=iv;S.sheet='invited';history.replaceState(null,'',location.pathname);}})();
 var WPREVIEW=/[?&]welcome=1/.test(location.search);if(WPREVIEW){S.sheet='welcome';history.replaceState(null,'',location.pathname);}
 (function(){var q=new URLSearchParams(location.search);var r=q.get('signin');if(r==='ok'&&!ME.user){var ap=document.getElementById('app');if(ap){ap.style.visibility='hidden';setTimeout(function(){ap.style.visibility='';},3000);}}})();
-installTrust();installPlans();installRider();
+installTrust();installPlans();installRider();installErrors();
 realReset();
 render();
 (function(){var q=new URLSearchParams(location.search);var r=q.get('signin');if(r){history.replaceState(null,'',location.pathname);if(r==='ok'){SIGNOK=true;return;}setTimeout(function(){say(r==='unavailable'?'Google sign-in isn’t set up yet.':'Sign-in didn’t work. Please try again.');},300);}})();

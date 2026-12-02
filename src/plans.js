@@ -310,7 +310,7 @@ export async function planRoutes(request, env, url, { currentUser, json, wait, m
         Amount: PRICES[type], PartyA: phone, PartyB: env.MPESA_TILL || env.MPESA_SHORTCODE, PhoneNumber: phone,
         CallBackURL: cbUrl, AccountReference: 'Kabati Pro', TransactionDesc: 'Pro ' + WORD[type],
       }).catch(() => ({}));
-      if (String(r.ResponseCode) !== '0' || !r.CheckoutRequestID) return json({ error: 'M-Pesa couldn’t send the prompt. Check the number and try again.' }, 502);
+      if (String(r.ResponseCode) !== '0' || !r.CheckoutRequestID) return json({ error: 'M-Pesa couldn’t send the prompt. Check the number and try again.' }, 502, { 'x-kb-log': 'Safaricom said: ' + String(r.errorMessage || r.ResponseDescription || r.ResponseCode || 'no answer').slice(0, 300) });
       const ins = await env.DB.prepare("INSERT INTO pro_stk (shop_id, type, amount, phone, checkout, status, created_at) VALUES (?, ?, ?, ?, ?, 'waiting', ?)")
         .bind(shop.id, type, PRICES[type], phone, String(r.CheckoutRequestID) + (env.MPESA_ENV === 'fake' && phone.endsWith('0000') ? 'CANCEL' : ''), Date.now()).run();
       await env.DB.prepare("UPDATE shops SET data = json_set(data, '$.proPhone', ?) WHERE id = ?").bind(phone, shop.id).run();
@@ -320,7 +320,7 @@ export async function planRoutes(request, env, url, { currentUser, json, wait, m
     const sm = p.match(/^\/api\/myshop\/plan\/stk\/(\d+)$/);
     if (sm && m === 'GET') {
       let row = await env.DB.prepare('SELECT * FROM pro_stk WHERE id = ? AND shop_id = ?').bind(Number(sm[1]), shop.id).first();
-      if (!row) return json({ error: 'Not found' }, 404);
+      if (!row) return json({ error: 'We couldn’t find that. Refresh the page and try again.' }, 404);
       // Ask Safaricom ourselves (at most every 5 seconds) in case its callback is slow or lost.
       if (row.status === 'waiting' && Date.now() - row.created_at > 8000 && Date.now() - (row.last_q || 0) > 5000) row = await stkSettle(env, row).catch(() => row);
       const out = { id: row.id, status: row.status, result: row.status === 'failed' ? row.result : null };
@@ -333,11 +333,11 @@ export async function planRoutes(request, env, url, { currentUser, json, wait, m
       const fresh = await env.DB.prepare('SELECT * FROM shops WHERE id = ?').bind(shop.id).first();
       return json({ plan: await planFor(env, fresh, await tillOf(env)), receipts: await receiptsOf(env, shop.id) });
     }
-    return json({ error: 'Not found' }, 404);
+    return json({ error: 'We couldn’t find that. Refresh the page and try again.' }, 404);
   }
 
   // ---------- admin ----------
-  if (!isAdmin(u)) return json({ error: 'Admins only.' }, 403);
+  if (!isAdmin(u)) return json({ error: 'Only Kabati staff can do this.' }, 403);
 
   if (p === '/api/admin/plans' && m === 'GET') {
     const shops = (await env.DB.prepare('SELECT id, handle, name, area, city, created_at, data FROM shops ORDER BY created_at DESC LIMIT 2000').all()).results;
@@ -404,7 +404,7 @@ export async function planRoutes(request, env, url, { currentUser, json, wait, m
     if (!STK_ON) return json({ error: 'Add the Safaricom keys in Cloudflare first.' }, 400);
     const base = (env.APP_URL || url.origin).replace(/\/$/, '') + '/api/pay/c2b/' + env.MPESA_CB;
     const r = await daraja(env, '/mpesa/c2b/v2/registerurl', { ShortCode: env.MPESA_SHORTCODE, ResponseType: 'Completed', ConfirmationURL: base + '/confirm', ValidationURL: base + '/validate' }, true).catch(() => ({}));
-    if (String(r.ResponseCode) !== '0' && !/success/i.test(String(r.ResponseDescription || ''))) return json({ error: 'Safaricom said: ' + (r.errorMessage || r.ResponseDescription || 'no answer') }, 502);
+    if (String(r.ResponseCode) !== '0' && !/success/i.test(String(r.ResponseDescription || ''))) return json({ error: 'Safaricom didn’t connect the Till. Their answer: ' + String(r.errorMessage || r.ResponseDescription || 'no answer').slice(0, 200) }, 502);
     const v = { at: Date.now() };
     await env.DB.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('c2b_reg', ?)").bind(JSON.stringify(v)).run();
     await logAdd(env, 'Till connected to Kabati (Safaricom sends each payment)');
@@ -414,7 +414,7 @@ export async function planRoutes(request, env, url, { currentUser, json, wait, m
   const pm = p.match(/^\/api\/admin\/plans\/pay\/(\d+)$/);
   if (pm && m === 'POST') {
     const row = await env.DB.prepare("SELECT p.*, s.owner_id, s.handle FROM pro_periods p JOIN shops s ON s.id = p.shop_id WHERE p.id = ? AND p.kind = 'paid'").bind(Number(pm[1])).first();
-    if (!row) return json({ error: 'Not found' }, 404);
+    if (!row) return json({ error: 'We couldn’t find that. Refresh the page and try again.' }, 404);
     const ok = !!body.ok;
     if (ok) await confirmPaid(env, row);
     else await env.DB.prepare("UPDATE pro_periods SET status = 'rejected', decided_at = ? WHERE id = ?").bind(Date.now(), row.id).run();
@@ -432,7 +432,7 @@ export async function planRoutes(request, env, url, { currentUser, json, wait, m
     return json({ ok: true });
   }
 
-  return json({ error: 'Not found' }, 404);
+  return json({ error: 'We couldn’t find that. Refresh the page and try again.' }, 404);
 }
 
 // Reminders, from the 7am and 7pm runs: 7 days and 1 day before Pro ends, and on the day.

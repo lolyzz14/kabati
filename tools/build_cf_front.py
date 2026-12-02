@@ -29,7 +29,7 @@ rep("var S;\ntry{var saved=localStorage.getItem(KEY);",
 
 # 3. account block at the top of the ⋯ menu; Admin only for admins
 rep("""h+='<p class="h2" style="margin:0 0 4px">Test menu</p><p class="small muted" style="margin:0 0 12px">Only in this test version. View the app as:</p>'+[['buyer','Buyer','Browse, react, order and track'],['seller','Seller','Dashboard, orders, Pro plan, launch kit'],['admin','Admin','Gift Pro to selected shops']].map(""",
-    """h+=(ME.user?'<div class="card row" style="justify-content:space-between;align-items:center;flex-wrap:nowrap;gap:10px;margin:0 44px 12px 0"><span class="small" style="min-width:0;overflow:hidden;text-overflow:ellipsis">Signed in as<br><strong>'+esc(ME.user.email)+'</strong></span><button class="pill sm" data-a="signOut">Sign out</button></div>':'<button class="pill dark" style="width:calc(100% - 44px);margin:0 0 12px" data-a="signInOpen">Sign in</button>')+'<p class="h2" style="margin:0 0 4px">View the app as</p><p class="small muted" style="margin:0 0 12px">Sample shops for now, while we connect real ones.</p>'+[['buyer','Buyer','Browse, react, order and track'],['seller','Seller','Dashboard, orders, Pro plan, launch kit']].concat(ME.user&&ME.user.admin?[['admin','Admin','Gift Pro, cases, suspicious shops']]:[]).map(""")
+    """h+=(ME.user?'<div class="card row" style="justify-content:space-between;align-items:center;flex-wrap:nowrap;gap:10px;margin:0 44px 12px 0"><span class="small" style="min-width:0;overflow:hidden;text-overflow:ellipsis">Signed in as<br><strong>'+esc(ME.user.email)+'</strong></span><button class="pill sm" data-a="signOut">Sign out</button></div><p style="margin:-6px 44px 12px 0;text-align:right"><button class="link tiny" style="font-weight:400;opacity:.75" data-a="delOpen">Delete my account</button></p>':'<button class="pill dark" style="width:calc(100% - 44px);margin:0 0 12px" data-a="signInOpen">Sign in</button>')+'<p class="h2" style="margin:0 0 4px">View the app as</p><p class="small muted" style="margin:0 0 12px">Sample shops for now, while we connect real ones.</p>'+[['buyer','Buyer','Browse, react, order and track'],['seller','Seller','Dashboard, orders, Pro plan, launch kit']].concat(ME.user&&ME.user.admin?[['admin','Admin','Gift Pro, cases, suspicious shops']]:[]).map(""")
 rep("setMode:function(v){S.mode=v;", "setMode:function(v){if(v==='admin'&&!(ME.user&&ME.user.admin)){say('Admin is only for Kabati staff.');return;}S.mode=v;")
 
 # 4. sign-in sheet
@@ -108,7 +108,7 @@ function placeBox(D,inKey,target,label,id){var picked=!!D.pick,res=picked?[]:plF
  return h+'</div>';}
 function plPickFrom(v){var n=Number(v);if(n<0){var ci=-1-n;return {n:COUNTIES[ci],c:ci,cons:'',k:'c'};}var p=PLACES[n];return p?{n:p[0],c:p[1],cons:p[2],k:p[3]}:null;}
 var REAL=true,REALOK=false,MY=null,MYLOADED=false,FULL={},SHOPDRAFT={ig:'',name:'',city:'',pick:null,area:'',wa:'',waC:'KE'},SHOPBUSY=false;
-function api(path,opts){opts=opts||{};opts.credentials='same-origin';if(opts.body&&typeof opts.body!=='string'&&!(opts.body instanceof Blob)){opts.headers=Object.assign({'content-type':'application/json'},opts.headers||{});opts.body=JSON.stringify(opts.body);}return fetch(path,opts).then(function(r){return r.json().catch(function(){return {};}).then(function(d){if(!r.ok)throw new Error(d.error||'Something went wrong. Please try again.');return d;});});}
+function api(path,opts){opts=opts||{};opts.credentials='same-origin';if(opts.body&&typeof opts.body!=='string'&&!(opts.body instanceof Blob)){opts.headers=Object.assign({'content-type':'application/json'},opts.headers||{});opts.body=JSON.stringify(opts.body);}return fetch(path,opts).then(function(r){return r.json().catch(function(){return {};}).then(function(d){if(!r.ok)throw new Error(d.error||(r.status>=500?'Kabati is having a problem. Try again in a minute.':r.status===429?'Too many tries. Wait a minute and try again.':'Something went wrong. Please try again.'));return d;});},function(){throw new Error(navigator.onLine===false?'No internet connection. Check it and try again.':'Couldn’t reach Kabati. Check your internet and try again.');});}
 function realShop(sh){return {handle:sh.ig?'@'+sh.ig:(sh.name||sh.handle),name:sh.name,code:sh.code,since:String(sh.since),area:sh.area||'',location:(function(){var lb=sh.place&&sh.place!==sh.city?sh.place+', '+sh.city:sh.city;return sh.stall?[sh.location,sh.area&&sh.area!==sh.place?sh.area:'',lb].filter(Boolean).join(', '):(lb?'Online only · sends from '+lb:'');})(),igName:sh.ig||'',switched:sh.switched||null,waNum:sh.wa||'',waOk:!!sh.waOk,hours:sh.hours||'',landmark:sh.landmark||'',deliv:[],delivery:'',buyers:0,back:0,sales:0,level:'New',stall:!!sh.stall,ig:!!sh.ig,wa:!!sh.wa,waNum:sh.wa||'',reviewsOn:true,reviews:[],real:true};}
 function realMeta(sh){return {city:sh.place&&sh.place!==sh.city?sh.place+', '+sh.city:(sh.city||'Nairobi'),days:sh.days||['mon','tue','wed','thu','fri','sat'],cutoff:sh.cutoff||'',showArea:!!sh.stall&&sh.showArea!==false,logo:sh.logo||'',col:'#1A1410'};}
 function realPiece(it){var home=it.cat==='home'||it.cat==='pillow';return {id:it.id,rid:it.rid,shop:it.shop,code:it.code,name:it.name,price:it.price,cat:home?'pillow':it.cat,sub:it.sub,size:home?null:it.size,home:home,g:typeof it.size==='string'?'m':'w',cond:it.cond,tone:it.tone,hours:Math.max(1,Math.round((Date.now()-it.created)/3600000)),wants:it.wants||0,pricey:it.pricey||0,offer:it.offer||0,img:it.photos[0]||null,imgs:it.photos.length?it.photos:null,sold:it.status==='sold',srvHold:it.status==='hold'};}
@@ -197,6 +197,7 @@ STEPSJS_HERE
 TRUSTJS_HERE
 PLANSJS_HERE
 RIDERJS_HERE
+ERRORSJS_HERE
 function realKindBox(D){if(D.stall===undefined){D.stall=!!(MY&&MY.stall);D.stall0=D.stall;D.location=MY&&MY.location||'';D.hours=MY&&MY.hours||'';D.landmark=MY&&MY.landmark||'';D.area=MY&&MY.area||'';}
  var inp2=function(id,k,lab,ph){return '<div class="stack" style="gap:6px"><label class="lbl" for="'+id+'" style="margin:0">'+lab+'</label><input id="'+id+'" type="text" data-in="spDraft.'+k+'" value="'+esc(D[k]||'')+'" placeholder="'+esc(ph)+'" style="width:100%;box-sizing:border-box;font-size:16px;border:2px solid var(--ink);border-radius:12px;padding:12px;background:var(--card);color:var(--ink)"></div>';};
  var h='<div class="stack" style="gap:8px;margin-top:14px"><span class="lbl" style="margin:0">Where do you sell?</span><div class="row" style="gap:6px">'+chip(!D.stall,'📱 Online only','spKind','online')+chip(!!D.stall,'🏪 Online + a shop or stall','spKind','stall')+'</div>';
@@ -493,10 +494,14 @@ rep("""data-a="bTime" data-v="'+o.oid+'|'+t[2]+'">""", """data-a="bTime" data-v=
 rep("""h+='<div class="row" style="gap:4px"><span class="tiny muted">Demo, see each level:</span>'""", """if(!REAL)h+='<div class="row" style="gap:4px"><span class="tiny muted">Demo, see each level:</span>'""")
 _i = s.rfind("\nrealReset();\nrender();\n")
 assert _i > 0, 'boot'
-s = s[:_i] + "\ninstallTrust();installPlans();installRider();" + s[_i:]
+s = s[:_i] + "\ninstallTrust();installPlans();installRider();installErrors();" + s[_i:]
 # ---- Stage 6a: Plans (see tools/parts/plans.js): Pro alerts open the Plan tab; real "choose" can renew the same plan
 rep("""'+(n.type==='ask'||(REAL&&n.item&&byId(n.item))?""", """'+(n.type==='pro'?'<button class="link tiny" style="padding:0;margin-top:2px" data-a="openPlan">See your plan</button>':n.type==='ask'||(REAL&&n.item&&byId(n.item))?""")
 rep("choose:function(v){var pro=isPro();", "choose:function(v){if(REAL){if(PLN.stk&&PLN.stk.status!=='waiting')PLN.stk=null;S.planManual=false;set({choice:S.choice===v?null:v});return;}var pro=isPro();")
+# ---- Stage 7a: delete account sheet, Admin → Errors (see tools/parts/errors.js)
+rep(" if(S.sheet==='mdrop')h+=mdropSheet();", " if(S.sheet==='mdrop')h+=mdropSheet();\n if(S.sheet==='delacct')h+=delSheet();")
+rep("chip(S.aView==='later','Later · '+(2+S.laterNotes.length),'aView','later')+'</div>';", "chip(S.aView==='later','Later · '+(2+S.laterNotes.length),'aView','later')+(REAL?chip(S.aView==='errors','Errors','aView','errors'):'')+'</div>';")
+rep(" h+=RC?adminChecks():S.aView==='cases'", " h+=RC?adminChecks():REAL&&S.aView==='errors'?adminErrors():S.aView==='cases'")
 pl=open('./src/places.js').read().replace('export const ','var ')
 assert 'var COUNTIES' in pl and 'var PLACES' in pl
 s=s.replace('var PLACESJS=PLACESJS_HERE;', pl)
@@ -510,6 +515,7 @@ s=s.replace('STEPSJS_HERE', open('tools/parts/steps.js').read())
 s=s.replace('TRUSTJS_HERE', open('tools/parts/trust.js').read())
 s=s.replace('PLANSJS_HERE', open('tools/parts/plans.js').read())
 s=s.replace('RIDERJS_HERE', open('tools/parts/rider.js').read())
+s=s.replace('ERRORSJS_HERE', open('tools/parts/errors.js').read())
 s=s.replace('var WACC=WACC_HERE;', 'var WACC='+open('tools/data/countries.json').read()+';')
 open(dst, 'w').write(s)
 print('ok', len(s))

@@ -10,6 +10,8 @@ import { orderRoutes, sweepHolds } from './orders.js';
 import { trustRoutes, refreshTrust } from './trust.js';
 import { riderRoutes } from './riders.js';
 import { planRoutes, planReminders, stkCallback, c2bRoutes, planSweep } from './plans.js';
+import { errorRoutes, logError, sweepErrors, phoneLabel } from './errors.js';
+import { accountRoutes } from './account.js';
 
 const SESSION_DAYS = 90;
 const CODE_MINUTES = 10;
@@ -21,7 +23,13 @@ export default {
     try {
       if (url.pathname.startsWith('/api/')) {
         await migrate(env);
-        return await api(request, env, url, ctx);
+        const res = await api(request, env, url, ctx);
+        // Any 5xx answer goes in the error log (Admin → Errors), with what it told the person.
+        if (res.status >= 500) {
+          const msg = await res.clone().json().then(d => d.error || '').catch(() => '');
+          ctx.waitUntil(logError(env, { kind: 'server', where: request.method + ' ' + url.pathname, msg: 'HTTP ' + res.status + (msg ? ': ' + msg : ''), detail: res.headers.get('x-kb-log') || '', phone: phoneLabel(request.headers.get('user-agent')) }));
+        }
+        return res;
       }
       if (url.pathname.startsWith('/photos/')) return await photo(request, env, url);
       // The rider link (Stage 6d): a small page of its own, so it opens fast on any phone.
@@ -34,17 +42,25 @@ export default {
       return env.ASSETS.fetch(request);
     } catch (err) {
       console.error(err && err.stack || err);
-      return json({ error: 'Something went wrong. Please try again.' }, 500);
+      const u = await currentUser(request, env).catch(() => null);
+      ctx.waitUntil(logError(env, { kind: 'server', where: request.method + ' ' + url.pathname, msg: String(err && err.message || err), detail: String(err && err.stack || ''), userId: u && u.id, phone: phoneLabel(request.headers.get('user-agent')) }));
+      return json({ error: 'Something went wrong on our side. Please try again in a minute.' }, 500);
     }
   },
   // 7pm round-up and 7am catch-up (Nairobi time), from the cron triggers in wrangler.jsonc.
   async scheduled(event, env, ctx) {
     await migrate(env);
+    // A cron job that fails is written to the error log (Admin → Errors) instead of failing quietly.
+    const job = (name, p) => ctx.waitUntil(Promise.resolve(p).catch(err => {
+      console.error(name, err && err.stack || err);
+      return logError(env, { kind: 'cron', where: name + ' (' + event.cron + ')', msg: String(err && err.message || err), detail: String(err && err.stack || '') });
+    }));
     // Every 15 minutes: only the Pro payment-code check.
-    if (event.cron === '*/15 * * * *') { ctx.waitUntil(planSweep(env)); return; }
-    ctx.waitUntil(sendRoundups(env, event.cron === '0 4 * * *' ? 'morning' : 'evening'));
-    ctx.waitUntil(refreshTrust(env, true));
-    ctx.waitUntil(planReminders(env));
+    if (event.cron === '*/15 * * * *') { job('Pro payment-code check', planSweep(env)); return; }
+    job('Alert round-ups', sendRoundups(env, event.cron === '0 4 * * *' ? 'morning' : 'evening'));
+    job('Trust checks', refreshTrust(env, true));
+    job('Pro reminders', planReminders(env));
+    job('Error log clean-up', sweepErrors(env));
   },
 };
 
@@ -260,12 +276,23 @@ async function api(request, env, url, ctx) {
     if (!/^image\/(jpeg|png|webp)$/.test(type)) return json({ error: 'Use a JPG, PNG or WebP picture.' }, 400);
     const len = Number(request.headers.get('content-length') || 0);
     if (len > 8 * 1024 * 1024) return json({ error: 'That picture is too big (8 MB max).' }, 413);
+    // ?of=<key>: the smaller copy the phone made of a photo it just uploaded (Stage 7a). Shown in the app instead of the full photo.
+    const of = url.searchParams.get('of');
+    if (of !== null) {
+      if (!of.startsWith(u.id + '/') || of.includes('..') || of.length > 200) return json({ error: 'That photo isn’t yours.' }, 403);
+      if (len > 1024 * 1024) return json({ error: 'That picture is too big.' }, 413);
+      await env.PHOTOS.put('m/' + of, request.body, { httpMetadata: { contentType: type } });
+      return json({ ok: true });
+    }
     const key = `${u.id}/${Date.now()}-${randomToken(6)}.${type.split('/')[1].replace('jpeg', 'jpg')}`;
     await env.PHOTOS.put(key, request.body, { httpMetadata: { contentType: type } });
     return json({ url: '/photos/' + key });
   }
 
   const wait = ctx ? p => ctx.waitUntil(p) : null;
+  const isAdminU = u => !!u && adminEmails(env).includes(u.email);
+  const errRes = await errorRoutes(request, env, url, { currentUser, json, wait, isAdmin: isAdminU }); if (errRes) return errRes;
+  const accRes = await accountRoutes(request, env, url, { currentUser, json, myShop, isAdmin: isAdminU, cookie }); if (accRes) return accRes;
   const buyerRes = await buyerRoutes(request, env, url, { currentUser, json, wait }); if (buyerRes) return buyerRes;
   // A piece whose hold ended is free again: tell the people who saved it.
   const onFree = async row => {
@@ -283,13 +310,15 @@ async function api(request, env, url, ctx) {
   const shopRes = await shopRoutes(request, env, url, { currentUser, json, wait, isAdmin: u => !!u && adminEmails(env).includes(u.email) });
   if (shopRes) return shopRes;
 
-  return json({ error: 'Not found' }, 404);
+  return json({ error: 'We couldn’t find that. Refresh the page and try again.' }, 404);
 }
 
 async function photo(request, env, url) {
   const key = decodeURIComponent(url.pathname.slice('/photos/'.length));
   if (!key || key.includes('..')) return new Response('Not found', { status: 404 });
-  const obj = await env.PHOTOS.get(key);
+  // ?v=m asks for the smaller copy; photos from before Stage 7a don't have one, so they get the full photo.
+  let obj = url.searchParams.get('v') === 'm' ? await env.PHOTOS.get('m/' + key) : null;
+  if (!obj) obj = await env.PHOTOS.get(key);
   if (!obj) return new Response('Not found', { status: 404 });
   const h = new Headers();
   obj.writeHttpMetadata(h);

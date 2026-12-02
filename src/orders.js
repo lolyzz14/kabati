@@ -148,7 +148,7 @@ export async function orderRoutes(request, env, url, { currentUser, json, wait, 
   if (!u) return json({ error: 'Sign in first.' }, 401);
 
   // The buyer pays the shop on M-Pesa, then sends the M-Pesa code and delivery details here.
-  if (mCode && m === 'POST') return json({ error: 'Not found.' }, 404);
+  if (mCode && m === 'POST') return json({ error: 'We couldn’t find that. Refresh the page and try again.' }, 404);
   const mPay = p.match(/^\/api\/req\/([A-Z0-9]{6})\/pay$/);
   if (mPay && m === 'POST') {
     const r = await env.DB.prepare('SELECT * FROM reqs WHERE code = ?').bind(mPay[1]).first();
@@ -218,7 +218,7 @@ export async function orderRoutes(request, env, url, { currentUser, json, wait, 
 
   // Admin: payment names to check by starting a payment in M-Pesa, reading the name, and cancelling.
   if (p === '/api/admin/paychecks') {
-    if (!isAdmin(u)) return json({ error: 'Admins only.' }, 403);
+    if (!isAdmin(u)) return json({ error: 'Only Kabati staff can do this.' }, 403);
     if (m === 'GET') {
       const rows = (await env.DB.prepare("SELECT * FROM shops WHERE json_extract(data, '$.payCheck.state') IN ('pending','fix') OR json_extract(data, '$.payFlags') IS NOT NULL").all()).results;
       return json({ list: rows.map(r => { const d = parse(r.data, {}); return { key: r.handle, shop: r.name || r.handle, pay: cleanPay(d.pay), check: d.payCheck || {}, flags: d.payFlags || null }; }) });
@@ -280,12 +280,12 @@ export async function orderRoutes(request, env, url, { currentUser, json, wait, 
   const mReq = p.match(/^\/api\/reqs\/(\d+)\/(paid|cancel)$/);
   if (mReq && m === 'POST') {
     const r = await env.DB.prepare('SELECT * FROM reqs WHERE id = ?').bind(Number(mReq[1])).first();
-    if (!r) return json({ error: 'Not found.' }, 404);
+    if (!r) return json({ error: 'We couldn’t find that. Refresh the page and try again.' }, 404);
     const isSeller = shop && r.shop_id === shop.id, isBuyer = r.buyer_user === u.id;
     const d = parse(r.data, {});
     const theShop = isSeller ? shop : await env.DB.prepare('SELECT * FROM shops WHERE id = ?').bind(r.shop_id).first();
     if (mReq[2] === 'cancel') {
-      if (!isSeller && !isBuyer) return json({ error: 'Not yours.' }, 403);
+      if (!isSeller && !isBuyer) return json({ error: 'This order isn’t on your account.' }, 403);
       if (r.status !== 'waiting') return json({ error: 'This request has already ended.' }, 400);
       if (isBuyer && !isSeller && r.mpesa && r.mpesa !== 'ON-DELIVERY') return json({ error: 'You’ve already sent payment. Ask the shop to cancel and refund you.' }, 400);
       await env.DB.prepare("UPDATE reqs SET status = 'cancelled', updated_at = ? WHERE id = ?").bind(now, r.id).run();
@@ -348,7 +348,7 @@ export async function orderRoutes(request, env, url, { currentUser, json, wait, 
       if (body.pack !== undefined) { d.pack = str(body.pack, 60); await save(o.status); return json({ ok: true }); }
       if (body.codeOn) { d.codeMode = 'on'; await save(o.status); return json({ ok: true }); }
       if (body.eta && !to) { d.details = d.details || {}; d.details.eta = str(body.eta, 80); await save(o.status); await tell(o.buyer_user, `${d.shopName}: your order is running late. New time: ${d.details.eta}.`, { shop: d.shopHandle }); return json({ ok: true }); }
-      if (!['packing', 'onway', 'ready', 'delivered', 'done'].includes(to)) return json({ error: 'Unknown step.' }, 400);
+      if (!['packing', 'onway', 'ready', 'delivered', 'done'].includes(to)) return json({ error: 'That didn’t work. Refresh the page and try again.' }, 400);
       if (to === 'done' && d.codeMode === 'on' && !d.codeOk) return json({ error: 'Type the buyer’s delivery code to complete this order, or ask them to confirm they have it.' }, 400);
       if (to === 'onway' || to === 'ready') {
         const det = body.details || {};
@@ -385,7 +385,7 @@ export async function orderRoutes(request, env, url, { currentUser, json, wait, 
       return json({ ok: true });
     }
     if (act === 'podpay') {
-      if (!isBuyer) return json({ error: 'Not yours.' }, 403);
+      if (!isBuyer) return json({ error: 'This order isn’t on your account.' }, 403);
       const mp = str(body.mpesa, 12).toUpperCase();
       if (!/^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{10}$/.test(mp)) return json({ error: 'Paste your M-Pesa message, or type the 10-character code.' }, 400);
       d.podMpesa = mp; await save(o.status);
@@ -400,5 +400,5 @@ export async function orderRoutes(request, env, url, { currentUser, json, wait, 
       return json({ ok: true });
     }
   }
-  return json({ error: 'Not found.' }, 404);
+  return json({ error: 'We couldn’t find that. Refresh the page and try again.' }, 404);
 }

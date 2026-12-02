@@ -111,7 +111,7 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
        WHERE i.status IN ('live','hold') OR (i.status = 'sold' AND COALESCE(i.updated_at, i.created_at) > ?)
        ORDER BY i.created_at DESC LIMIT 1000`
     ).bind(since).all();
-    const shopRows = await env.DB.prepare('SELECT * FROM shops').all();
+    const shopRows = await env.DB.prepare("SELECT * FROM shops WHERE json_extract(data, '$.deleted') IS NULL").all();
     const wants = {}, fol = {};
     (await env.DB.prepare("SELECT item_id, COUNT(*) AS n FROM reacts WHERE kind = 'want' GROUP BY item_id").all()).results.forEach(r => { wants[r.item_id] = r.n; });
     (await env.DB.prepare('SELECT shop_id, COUNT(*) AS n FROM follows GROUP BY shop_id').all()).results.forEach(r => { fol[r.shop_id] = r.n; });
@@ -309,7 +309,7 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
         price = v;
       }
     }
-    if (b.status !== undefined) { if (!STATUSES.includes(b.status)) return json({ error: 'Unknown status.' }, 400); status = b.status; }
+    if (b.status !== undefined) { if (!STATUSES.includes(b.status)) return json({ error: 'That didn’t work. Refresh the page and try again.' }, 400); status = b.status; }
     if (b.cond !== undefined && str(b.cond, 60)) d.cond = str(b.cond, 60);
     if (b.size !== undefined) d.size = b.size === '' || b.size == null ? null : (typeof b.size === 'number' ? b.size : str(b.size, 20));
     if (Array.isArray(b.photos)) photos = b.photos.filter(x => ownPhoto(u, x)).slice(0, 10);
@@ -360,7 +360,7 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
   }
   if (p === '/api/admin/invites' && m === 'GET') {
     const u = await currentUser(request, env);
-    if (!isAdmin(u)) return json({ error: 'Admins only.' }, 403);
+    if (!isAdmin(u)) return json({ error: 'Only Kabati staff can do this.' }, 403);
     const rows = await env.DB.prepare(
       `SELECT i.ig, COUNT(*) AS n, MAX(i.created_at) AS at,
         (SELECT handle FROM shops s WHERE json_extract(s.data, '$.ig') = i.ig LIMIT 1) AS shop
@@ -383,13 +383,13 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
   }
   if (p === '/api/admin/questions' && m === 'GET') {
     const u = await currentUser(request, env);
-    if (!isAdmin(u)) return json({ error: 'Admins only.' }, 403);
+    if (!isAdmin(u)) return json({ error: 'Only Kabati staff can do this.' }, 403);
     const rows = await env.DB.prepare('SELECT * FROM questions WHERE done = 0 ORDER BY created_at DESC LIMIT 200').all();
     return json({ list: rows.results });
   }
   if (p === '/api/admin/questions' && m === 'POST') {
     const u = await currentUser(request, env);
-    if (!isAdmin(u)) return json({ error: 'Admins only.' }, 403);
+    if (!isAdmin(u)) return json({ error: 'Only Kabati staff can do this.' }, 403);
     const b = await request.json().catch(() => ({}));
     await env.DB.prepare('UPDATE questions SET done = 1 WHERE id = ?').bind(Number(b.id)).run();
     return json({ ok: true });
@@ -398,13 +398,13 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
   // Admin: Instagram handles waiting to be checked.
   if (p === '/api/admin/ig' && m === 'GET') {
     const u = await currentUser(request, env);
-    if (!isAdmin(u)) return json({ error: 'Admins only.' }, 403);
+    if (!isAdmin(u)) return json({ error: 'Only Kabati staff can do this.' }, 403);
     const rows = await env.DB.prepare("SELECT * FROM shops WHERE json_extract(data, '$.igState') IN ('ready','pending') ORDER BY created_at").all();
     return json({ list: rows.results.map(r => { const d = parse(r.data, {}); return { key: r.handle, name: r.name, ig: d.ig, code: d.igCode, state: d.igState, at: d.igAt || r.created_at }; }) });
   }
   if (p === '/api/admin/ig' && m === 'POST') {
     const u = await currentUser(request, env);
-    if (!isAdmin(u)) return json({ error: 'Admins only.' }, 403);
+    if (!isAdmin(u)) return json({ error: 'Only Kabati staff can do this.' }, 403);
     const b = await request.json().catch(() => ({}));
     const shop = await env.DB.prepare('SELECT * FROM shops WHERE handle = ?').bind(str(b.key, 60)).first();
     if (!shop) return json({ error: 'Shop not found.' }, 404);
@@ -465,13 +465,13 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
   }
   if (p === '/api/admin/learned' && m === 'GET') {
     const u = await currentUser(request, env);
-    if (!isAdmin(u)) return json({ error: 'Admins only.' }, 403);
+    if (!isAdmin(u)) return json({ error: 'Only Kabati staff can do this.' }, 403);
     const rows = await env.DB.prepare('SELECT * FROM place_learn ORDER BY last_at DESC LIMIT 500').all();
     return json({ list: rows.results.map(r => ({ typed: r.typed, name: r.name, county: COUNTIES[r.ci], cons: r.cons, n: r.n, at: r.last_at })) });
   }
   if (p === '/api/admin/learned' && m === 'DELETE') {
     const u = await currentUser(request, env);
-    if (!isAdmin(u)) return json({ error: 'Admins only.' }, 403);
+    if (!isAdmin(u)) return json({ error: 'Only Kabati staff can do this.' }, 403);
     const b = await request.json().catch(() => ({}));
     await env.DB.prepare('DELETE FROM place_learn WHERE typed = ? AND name = ? AND ci = ? AND cons = ?')
       .bind(str(b.typed, 40), str(b.name, 80), COUNTIES.indexOf(b.county), str(b.cons, 80)).run();

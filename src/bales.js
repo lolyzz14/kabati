@@ -133,5 +133,5 @@ export async function baleRoutes(request, env, url, { currentUser, json, myShop 
     if (b.current === false || (d.closed && sd.curBale === id)) await setCurrent(null);
     return list();
   }
-  return json({ error: 'Not found.' }, 404);
+  return json({ error: 'We couldn’t find that. Refresh the page and try again.' }, 404);
 }
