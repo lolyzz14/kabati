@@ -5,7 +5,8 @@
 // For orders without a delivery code the rider can mark it handed over; the buyer then confirms.
 // The link can't be guessed, ends 3 days after its last order went on the way, and stops if the seller stops it
 // or the shop is no longer on Pro. Wrong codes count towards the same 5-try lock as the shop's own box.
-// Saved riders (free for every shop): the name, phone and plate are remembered when an order goes on the way.
+// Saved riders (Pro): the name, phone and plate are remembered for every shop when an order goes on the way,
+// but only Pro shops see and pick them (like bales, nothing is lost on Free and the list is ready on Pro).
 import { note } from './buyers.js';
 import { isPro } from './plans.js';
 import { useCode } from './orders.js';
@@ -37,7 +38,7 @@ export function riderKey(det) {
 export async function saveRider(env, shopId, det) {
   const k = riderKey(det);
   if (!k || !str(det.name, 60)) return;
-  await env.DB.prepare('INSERT INTO riders (shop_id, rkey, name, phone, plate, used_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(shop_id, rkey) DO UPDATE SET name = excluded.name, phone = excluded.phone, plate = excluded.plate, used_at = excluded.used_at')
+  await env.DB.prepare(`INSERT INTO riders (shop_id, rkey, name, phone, plate, used_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(shop_id, rkey) DO UPDATE SET name = excluded.name, phone = COALESCE(NULLIF(excluded.phone, ''), phone), plate = COALESCE(NULLIF(excluded.plate, ''), plate), used_at = excluded.used_at`)
     .bind(shopId, k, str(det.name, 60), str(det.phone, 30), str(det.plate, 20), Date.now()).run();
 }
 
@@ -165,8 +166,9 @@ export async function riderRoutes(request, env, url, { currentUser, json, wait, 
       return json({ ok: true });
     }
     if (!mS[1] && m === 'GET') {
+      if (!(await isPro(env, shop.id))) return json({ riders: [], pro: false });
       const rs = (await env.DB.prepare('SELECT id, name, phone, plate FROM riders WHERE shop_id = ? ORDER BY used_at DESC LIMIT 20').bind(shop.id).all()).results;
-      return json({ riders: rs });
+      return json({ riders: rs, pro: true });
     }
     return json({ error: 'Not found.' }, 404);
   }

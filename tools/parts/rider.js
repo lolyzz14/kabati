@@ -1,8 +1,8 @@
-// ---- Stage 6d: rider link (Pro) and saved riders (every shop). Server: src/riders.js. Rider page: public/rider.html.
+// ---- Stage 6d: rider link and saved riders (both Pro). Server: src/riders.js. Rider page: public/rider.html.
 var RIDERS=[],RIDERS_ON=false,RMSG={};
 function loadRiders(){if(!REAL||!ME.user||!MY)return Promise.resolve();return api('/api/myshop/riders').then(function(d){RIDERS=d.riders||[];RIDERS_ON=true;render();}).catch(function(){});}
 // Saved riders above the rider fields: tap one to fill in name, phone and plate.
-function riderChips(){if(!REAL)return '';if(!RIDERS_ON){RIDERS_ON=true;setTimeout(loadRiders,0);}if(!RIDERS.length)return '';var F=S.sForm;
+function riderChips(){if(!REAL)return '';if(!isPro())return '<button class="link tiny" style="align-self:flex-start;font-weight:400" data-a="riderPro" data-v="saved">🔒 Save your riders with Pro</button>';if(!RIDERS_ON){RIDERS_ON=true;setTimeout(loadRiders,0);}if(!RIDERS.length)return '';var F=S.sForm;
  return '<div class="stack" style="gap:6px"><span class="tiny" style="font-weight:700">Your riders</span><div class="row" style="gap:6px">'+RIDERS.map(function(r){var on=String(F.name||'').trim().toLowerCase()===String(r.name).toLowerCase()&&String(F.phone||'').replace(/\D/g,'')===String(r.phone||'').replace(/\D/g,'');
   return '<span class="row" style="gap:0;flex-wrap:nowrap"><button class="pill sm'+(on?' on':'')+'" aria-pressed="'+on+'" data-a="riderPick" data-v="'+r.id+'">'+esc(r.name)+(r.plate?' · '+esc(r.plate):'')+'</button><button class="link tiny" style="padding:0 6px" aria-label="Remove '+esc(r.name)+'" data-a="riderDel" data-v="'+r.id+'">✕</button></span>';}).join('')+'</div></div>';}
 // The buttons on an order that's on the way (Pro).
@@ -26,8 +26,8 @@ function installRider(){if(!REAL)return;
  A.riderStop=function(v){delete RMSG[v];riderCall(v,'stop');};
  A.riderCopy=function(v){var m=RMSG[v];if(m)shareText(m.msg,'Message copied. Paste it in WhatsApp or SMS to your rider.');};
  A.riderMsgX=function(v){delete RMSG[v];render();};
- A.riderPro=function(){say('The rider link is part of Pro. Your rider types the buyer’s code at a link, so there are no calls to pass it on.');A.openPlan();};
+ A.riderPro=function(v){say(v==='saved'?'Saved riders are part of Pro. Tap your rider instead of typing their name, phone and plate each time.':'The rider link is part of Pro. Your rider types the buyer’s code at a link, so there are no calls to pass it on.');A.openPlan();};
  A.riderPick=function(v){var r=RIDERS.filter(function(x){return String(x.id)===String(v);})[0];if(!r)return;S.sForm.name=r.name;S.sForm.phone=r.phone||'';S.sForm.plate=r.plate||'';render();};
  A.riderDel=function(v){api('/api/myshop/riders/'+v+'/delete',{method:'POST',body:{}}).then(function(){RIDERS=RIDERS.filter(function(x){return String(x.id)!==String(v);});render();say('Rider removed from your list.');}).catch(function(){say('Couldn’t remove. Try again.');});};
- var _sd=ordSendDetails;ordSendDetails=function(v){var F=S.sForm,isR=F.type==='rider';var r=_sd.apply(this,arguments);if(isR)setTimeout(loadRiders,1500);return r;};
+ var _sd=ordSendDetails;ordSendDetails=function(v){var F=S.sForm,isR=F.type==='rider'&&isPro();var r=_sd.apply(this,arguments);if(isR)setTimeout(loadRiders,1500);return r;};
 }

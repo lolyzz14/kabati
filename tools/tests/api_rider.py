@@ -41,11 +41,13 @@ with sync_playwright() as p:
     s('/api/orders/%d/step' % O4, 'POST', {'status': 'onway', 'details': {'type': 'rider', 'name': 'Kevo', 'phone': '0799 000 111', 'eta': '6pm'}})
 
     # Saved riders (every shop) and the Pro gate
-    rs = s('/api/myshop/riders')['riders']
-    ok(len(rs) == 2 and rs[0]['name'] in ('Brian Otieno', 'Kevo') and any(x['plate'] == 'KMDB 123B' for x in rs), 'saved riders remembered on a free shop (2)')
+    r = s('/api/myshop/riders')
+    ok(r['riders'] == [] and r['pro'] is False, 'free shop: saved riders are Pro (none shown)')
     r = s('/api/orders/%d/riderlink' % O1, 'POST', {'action': 'make'})
     ok(r['status'] == 403 and r.get('pro'), 'free shop: rider link is Pro')
     s('/api/myshop/plan/trial', 'POST', {})
+    rs = s('/api/myshop/riders')['riders']
+    ok(len(rs) == 2 and any(x['plate'] == 'KMDB 123B' for x in rs), 'on Pro: riders used while on Free are there (2)')
 
     # One link per rider per day
     L = s('/api/orders/%d/riderlink' % O1, 'POST', {'action': 'make'})
@@ -117,15 +119,15 @@ with sync_playwright() as p:
     ok(r_('/api/rider/' + K['token'])['status'] == 200, 'Kevo’s link still works')
     sql("UPDATE rider_links SET expires_at = 1 WHERE token = '%s'" % K['token'])
     ok(r_('/api/rider/' + K['token'])['status'] == 410, 'link ends after 3 days')
+    rid = [x for x in s('/api/myshop/riders')['riders'] if x['name'] == 'Kevo'][0]['id']
+    s('/api/myshop/riders/%d/delete' % rid, 'POST', {})
+    ok([x['name'] for x in s('/api/myshop/riders')['riders']] == ['Brian Otieno'], 'saved rider removed')
     M = s('/api/orders/%d/riderlink' % O5, 'POST', {'action': 'make'})
     sql("UPDATE pro_periods SET status = 'rejected'")
     g = r_('/api/rider/' + M['token'])
     ok(g['status'] == 410 and 'off' in g['error'], 'Pro ended: link is off')
     ok(r_('/api/rider/xx')['status'] == 404 and r_('/api/rider/BBBBBBBBBBBBBBBB')['status'] == 404, 'made-up links: not found')
 
-    # Remove a saved rider
-    rid = [x for x in s('/api/myshop/riders')['riders'] if x['name'] == 'Kevo'][0]['id']
-    s('/api/myshop/riders/%d/delete' % rid, 'POST', {})
-    ok([x['name'] for x in s('/api/myshop/riders')['riders']] == ['Brian Otieno'], 'saved rider removed')
+    ok(s('/api/myshop/riders')['riders'] == [], 'Pro ended: saved riders hidden')
     b.close()
 print('%d/%d passed' % (sum(res), len(res)))
