@@ -13,7 +13,7 @@ function fqMore(){if(FQ.busy||FQ.done)return FQ.p||Promise.resolve();FQ.busy=tru
  FQ.p=api('/api/feed?'+fqQs(fqParams())+'&o='+FQ.n).then(function(d){if(key!==FQ.key)return;fqAdd(d);(d.items||[]).forEach(function(it){FQ.ids[it.id]=1;});FQ.n=d.next||FQ.n+(d.items||[]).length;FQ.done=!!d.done;FQ.busy=false;FQ.err=false;REALOK=true;fqPendShop();render();})
   .catch(function(){if(key!==FQ.key)return;FQ.busy=false;FQ.err=true;REALOK=true;render();});return FQ.p;}
 function fqCheck(){if(!REAL)return;var k=JSON.stringify(fqParams());if(k!==FQ.key){FQ={key:k,ids:{},n:0,done:false,busy:false,err:false,p:null};fqMore();}}
-function fqReset(){FQ.key='';fqCheck();return FQ.p||Promise.resolve();}
+function fqReset(){fqCheck();return FQ.p||Promise.resolve();}
 // Near the end of what's loaded: get the next page.
 function fqNear(len){if(REAL&&!S.deck&&!FQ.done&&!FQ.busy&&!FQ.err&&S.idx>=len-8)setTimeout(fqMore,0);}
 function fqEndCard(){if(!REAL||S.deck)return '';
