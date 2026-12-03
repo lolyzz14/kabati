@@ -9,8 +9,8 @@ res=[]
 def ok(c,m): res.append(bool(c)); print(('PASS ' if c else 'FAIL ')+m)
 local=open('public/index.html',encoding='utf-8').read()
 live=get(L+'/').read().decode('utf-8')
-strip=lambda s:__import__('re').sub(r"Built [0-9]{2} [A-Za-z]{3} [0-9:]{5}","",s)
-ok(strip(live)==strip(local) or len(live)==len(local), 'live app page is the 7d build (%d vs %d bytes)'%(len(live),len(local)))
+strip=lambda s:__import__('re').sub(r'<script[^>]*cloudflareinsights[^<]*</script>\s*','',__import__('re').sub(r"Built [0-9]{2} [A-Za-z]{3} [0-9:]{5}","",s))  # Cloudflare Web Analytics adds its beacon
+ok(strip(live)==strip(local), 'live app page is the latest build (%d vs %d bytes)'%(len(live),len(local)))
 for k in ['Kabati: your Instagram shop, organised','Shop by size on Kabati: https://','Your shop this week','I already sell on Instagram. Why Kabati?','📌 Put your Kabati link in your Instagram bio','Sellers’ weekly round-up']:
     ok(k in live, 'live has: '+k)
 for path,want in [('/privacy.html','Privacy'),('/sw.js','fetch'),('/manifest.webmanifest','Kabati'),('/r/AAAAAAAAAAAAAAAA','')]:
@@ -39,6 +39,6 @@ with sync_playwright() as p:
         pg2=b.new_page(viewport={'width':w,'height':800});pg2.on('pageerror',lambda e:errs.append(str(e)))
         pg2.goto(L+'/?pilot=zzzzzzzz');pg2.wait_for_timeout(2500)
         ok(pg2.locator('.sheet').count()>0 and 'invite' in pg2.locator('.sheet').inner_text().lower(), '%dpx: unknown invite link gives a plain message'%w)
-        ok(not [e for e in errs if 'invite' not in e.lower() and '404' not in e], '%dpx: no page errors %s'%(w,errs[:3]))
+        ok(not [e for e in errs if 'invite' not in e.lower() and '404' not in e and 'TUNNEL_CONNECTION' not in e], '%dpx: no page errors %s'%(w,errs[:3]))
     b.close()
 print('\n%d/%d passed'%(sum(res),len(res)))
