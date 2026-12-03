@@ -8,6 +8,7 @@
     "deploy": "wrangler deploy"
   },
   "devDependencies": {
+    "acorn": "^8.19.0",
     "wrangler": "^4.0.0"
   },
   "dependencies": {

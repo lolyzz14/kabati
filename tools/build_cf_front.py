@@ -549,3 +549,6 @@ assert s.count('<head>') == 1
 s = s.replace('<head>', '<head>' + MOVE, 1)
 open(dst, 'w').write(s)
 print('ok', len(s))
+# Stage 7c: remove the radio, load seller/admin screens later, and make the fully compressed page.
+import subprocess as _sp
+_sp.run(['node', 'tools/post_build.mjs'], check=True)

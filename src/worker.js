@@ -23,6 +23,7 @@ const enc = new TextEncoder();
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if ((url.pathname === '/' || url.pathname === '/index.html') && request.method === 'GET') return appPage(request, env, url);
     try {
       if (url.pathname.startsWith('/api/')) {
         await migrate(env);
@@ -81,6 +82,25 @@ export default {
     if (isWeeklyRun(event.cron)) job('Seller weekly round-up', sellerWeekly(env));
   },
 };
+
+// ---------- the app page (Stage 7c, faster first open) ----------
+// Phones that accept Brotli get the page compressed as hard as it goes (made at build time, public/_b/index.html.br):
+// about 145 KB instead of about 230 KB with Cloudflare's lighter on-the-fly compression. A saved copy still gets
+// "not changed" (304), so reopening costs almost nothing. Anything else gets the normal page.
+async function appPage(request, env, url) {
+  if (url.hostname.endsWith('.workers.dev')) return new Response(null, { status: 301, headers: { location: 'https://kabati.co.ke/' + url.search } });
+  const plain = () => env.ASSETS.fetch(request);
+  if (!/\bbr\b/.test(request.headers.get('accept-encoding') || '')) return plain();
+  const h = new Headers();
+  const inm = request.headers.get('if-none-match');
+  if (inm) h.set('if-none-match', inm);
+  const a = await env.ASSETS.fetch(new Request(new URL('/_b/index.html.br', url), { headers: h })).catch(() => null);
+  if (!a) return plain();
+  const out = { etag: a.headers.get('etag') || '', 'cache-control': 'public, max-age=0, must-revalidate', vary: 'accept-encoding' };
+  if (a.status === 304) return new Response(null, { status: 304, headers: out });
+  if (!a.ok) return plain();
+  return new Response(a.body, { headers: { ...out, 'content-type': 'text/html; charset=utf-8', 'content-encoding': 'br' }, encodeBody: 'manual' });
+}
 
 // ---------- database setup (runs once per server instance) ----------
 let migrated = false;
