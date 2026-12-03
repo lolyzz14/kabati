@@ -8,6 +8,7 @@
 import { sellerWeekly } from './seller.js';
 import { giftPro, standing, today } from './plans.js';
 import { pushTo } from './push.js';
+import { usageNow, usageWarning } from './usage.js';
 import { phoneLabel } from './errors.js';
 
 const DEFAULTS = { gate: true, listMode: true, notice: true, waGroup: '', proUntil: '' };
@@ -149,10 +150,13 @@ export async function pilotSummary(env) {
     doneOrders && pl(doneOrders, 'delivered', 'delivered'),
     stuck && pl(stuck, 'seller stuck 2+ days', 'sellers stuck 2+ days'),
   ].filter(Boolean);
-  const text = 'Today: ' + day.join(', ') + '.' + (todo.length ? ' To do: ' + todo.join(', ') + '.' : ' Nothing to do.');
+  // Stage 7c: Free plan limits at 70% or more (Cloudflare's own figures for the last full day).
+  const usage = await usageNow(env).catch(() => null);
+  const warn = usageWarning(usage);
+  const text = 'Today: ' + day.join(', ') + '.' + (todo.length ? ' To do: ' + todo.join(', ') + '.' : ' Nothing to do.') + (warn ? ' ' + warn : '');
   const out = { at: Date.now(), text, counts: { gmails, names, igs, fb, errKinds, errTimes, newShops, newOrders, doneOrders, stuck } };
   await env.DB.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('pilot_summary', ?)").bind(JSON.stringify(out)).run();
-  if (todo.length || newShops || newOrders || stuck) {
+  if (todo.length || newShops || newOrders || stuck || warn) {
     for (const id of await adminIds(env)) await pushTo(env, id, { title: 'Kabati pilot · today', body: text, url: '/?admin=pilot', tag: 'pilot-summary' });
   }
   return out;
@@ -240,7 +244,7 @@ export async function pilotRoutes(request, env, url, { currentUser, json, wait, 
     const u = await currentUser(request, env);
     if (!isAdmin(u)) return json({ error: 'Only Kabati staff can do this.' }, 403);
     if (m === 'GET') {
-      const [settings, shops, invites, people, fb, sum, added] = await Promise.all([
+      const [settings, shops, invites, people, fb, sum, added, use] = await Promise.all([
         pilotSettings(env),
         shopRows(env),
         env.DB.prepare('SELECT i.*, s.handle FROM pilot_invites i LEFT JOIN shops s ON s.id = i.shop_id ORDER BY i.created_at DESC LIMIT 300').all(),
@@ -248,6 +252,7 @@ export async function pilotRoutes(request, env, url, { currentUser, json, wait, 
         env.DB.prepare('SELECT * FROM feedback WHERE done = 0 ORDER BY created_at DESC LIMIT 200').all(),
         env.DB.prepare("SELECT value FROM config WHERE key = 'pilot_summary'").first(),
         env.DB.prepare('SELECT COUNT(*) AS n FROM pilot_people WHERE added_at IS NOT NULL').first(),
+        env.DB.prepare("SELECT value FROM config WHERE key = 'usage'").first(),
       ]);
       return json({
         settings, shops,
@@ -255,6 +260,7 @@ export async function pilotRoutes(request, env, url, { currentUser, json, wait, 
         people: people.results, added: added.n,
         feedback: fb.results.map(r => ({ id: r.id, email: r.email || '', text: r.text, where: r.where_ || '', phone: r.phone || '', at: r.created_at })),
         summary: sum ? parse(sum.value, null) : null,
+        usage: use ? parse(use.value, null) : null,
       });
     }
     if (m === 'POST') {
@@ -312,6 +318,7 @@ export async function pilotRoutes(request, env, url, { currentUser, json, wait, 
       }
       if (b.do === 'summary') return json({ summary: await pilotSummary(env) });
       if (b.do === 'weekly') return json({ sent: await sellerWeekly(env) });
+      if (b.do === 'usage') return json({ usage: await usageNow(env) });
       return json({ error: 'That didn’t work. Refresh the page and try again.' }, 400);
     }
   }
