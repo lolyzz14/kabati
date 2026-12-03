@@ -316,7 +316,7 @@ function placeBox(D,inKey,target,label,id){var picked=!!D.pick,res=picked?[]:plF
  else h+='<p class="tiny muted" style="margin:0">Then tap it in the list. Every ward in Kenya is here.</p>';
  return h+'</div>';}
 function plPickFrom(v){var n=Number(v);if(n<0){var ci=-1-n;return {n:COUNTIES[ci],c:ci,cons:'',k:'c'};}var p=PLACES[n];return p?{n:p[0],c:p[1],cons:p[2],k:p[3]}:null;}
-var KBUILD='03 Dec 19:23';var REAL=true,REALOK=false,MY=null,MYLOADED=false,FULL={},SHOPDRAFT={ig:'',name:'',city:'',pick:null,area:'',wa:'',waC:'KE'},SHOPBUSY=false;
+var KBUILD='03 Dec 22:11';var REAL=true,REALOK=false,MY=null,MYLOADED=false,FULL={},SHOPDRAFT={ig:'',name:'',city:'',pick:null,area:'',wa:'',waC:'KE'},SHOPBUSY=false;
 function api(path,opts){opts=opts||{};opts.credentials='same-origin';if(opts.body&&typeof opts.body!=='string'&&!(opts.body instanceof Blob)){opts.headers=Object.assign({'content-type':'application/json'},opts.headers||{});opts.body=JSON.stringify(opts.body);}return fetch(path,opts).then(function(r){return r.json().catch(function(){return {};}).then(function(d){if(!r.ok)throw new Error(d.error||(r.status>=500?'Kabati is having a problem. Try again in a minute.':r.status===429?'Too many tries. Wait a minute and try again.':'Something went wrong. Please try again.'));return d;});},function(){throw new Error(navigator.onLine===false?'No internet connection. Check it and try again.':'Couldn’t reach Kabati. Check your internet and try again.');});}
 function realShop(sh){return {handle:sh.ig?'@'+sh.ig:(sh.name||sh.handle),name:sh.name,code:sh.code,since:String(sh.since),area:sh.area||'',location:(function(){var lb=sh.place&&sh.place!==sh.city?sh.place+', '+sh.city:sh.city;return sh.stall?[sh.location,sh.area&&sh.area!==sh.place?sh.area:'',lb].filter(Boolean).join(', '):(lb?'Online only · sends from '+lb:'');})(),igName:sh.ig||'',switched:sh.switched||null,waNum:sh.wa||'',waOk:!!sh.waOk,hours:sh.hours||'',landmark:sh.landmark||'',deliv:[],delivery:'',buyers:0,back:0,sales:0,level:'New',stall:!!sh.stall,ig:!!sh.ig,wa:!!sh.wa,waNum:sh.wa||'',reviewsOn:true,reviews:[],real:true};}
 function realMeta(sh){return {city:sh.place&&sh.place!==sh.city?sh.place+', '+sh.city:(sh.city||'Nairobi'),days:sh.days||['mon','tue','wed','thu','fri','sat'],cutoff:sh.cutoff||'',showArea:!!sh.stall&&sh.showArea!==false,logo:sh.logo||'',col:'#1A1410'};}
@@ -328,13 +328,13 @@ function realReset(){
   S.drop=null;S.profiles=(S.profiles||[]).filter(function(p){return p.id==='me';});S.who='me';S.claimFor='me';S.shopProf=null;S.realV=1;S.sTab='home';S.idx=0;}
  ITEMS=[];Object.keys(SHOPS).forEach(function(k){if(k!=='mtumba_queen')delete SHOPS[k];});
  SHOPS.mtumba_queen=realShop({handle:'@yourshop',name:'',code:'YS',since:new Date().getFullYear(),city:'Nairobi'});delete SHOPX.mtumba_queen;}
-var PENDSHOP=(new URLSearchParams(location.search)).get('shop');
+var PENDSHOP=(new URLSearchParams(location.search)).get('shop');FQPEND=PENDSHOP;if(PENDSHOP)try{history.replaceState(null,'',location.pathname);}catch(e){}
 function applyFeed(d){var myKey=MY&&MY.key;ITEMS=[];d.shops.forEach(function(sh){if(sh.key===myKey)return;SHOPS[sh.key]=realShop(sh);SHOPMETA[sh.key]=realMeta(sh);});
  d.items.forEach(function(it){if(it.shop!==myKey&&SHOPS[it.shop])ITEMS.push(realPiece(it));});REALOK=true;if(PENDSHOP){var pk=PENDSHOP===myKey?'mtumba_queen':PENDSHOP;if(SHOPS[pk]){PENDSHOP=null;history.replaceState(null,'',location.pathname);S.mode='buyer';setTimeout(function(){A.goShop(pk);},0);}}}
 function applyMine(d){MY=d.shop;MYLOADED=true;if(MY){SHOPS.mtumba_queen=realShop(MY);var mm=realMeta(MY);S.shopProf={logo:mm.logo,city:mm.city,area:MY.area,showArea:mm.showArea,days:mm.days,cutoff:mm.cutoff};S.stock=d.items.map(realStock);}else{S.stock=[];}}
 var LEARNED=[];function loadLearned(){return fetch('/api/places/learned',{credentials:'same-origin'}).then(function(r){return r.json();}).then(function(d){LEARNED=d.list||[];PLIDX=null;}).catch(function(){});}
 function learnPlace(typed,pk){if(!ME.user||!pk||pk.k==='c')return;fetch('/api/places/learn',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({typed:typed,name:pk.n,county:COUNTIES[pk.c],cons:pk.cons||''})}).then(function(){LEARNED.push([plNorm(typed),pk.n,pk.c,pk.cons||'']);PLIDX=null;}).catch(function(){});}
-function loadFeed(){return api('/api/feed').then(function(d){applyFeed(d);render();}).catch(function(){REALOK=true;render();});}
+function loadFeed(){return fqReset();}
 function loadMine(){if(!ME.user){MY=null;MYLOADED=true;S.stock=[];return Promise.resolve();}return api('/api/myshop').then(function(d){applyMine(d);return loadFeed();}).catch(function(){MYLOADED=true;render();});}
 function shrinkBlob(src,max,q,cb){var im=new Image();im.onload=function(){var sc=Math.min(1,max/Math.max(im.width,im.height));var cv=document.createElement('canvas');cv.width=Math.round(im.width*sc);cv.height=Math.round(im.height*sc);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);cv.toBlob(function(b){cb(b);},'image/jpeg',q);};im.onerror=function(){cb(null);};im.src=src;}
 function realSave(){var F=S.addF;var list=F.list.slice();var n=list.length;var done=0,failed=0,smj=[];S.addF=null;render();window.scrollTo(0,0);say('Saving '+n+(n===1?' piece':' pieces')+'…');
@@ -399,7 +399,7 @@ function plusSheet(){if(REAL)return '<p class="serif" style="margin:0 44px 6px 0
  return h;}
 function whoBar(){return '<div class="wrap" style="margin-bottom:10px"><div class="row" style="gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none"><span class="tiny muted" style="flex-shrink:0;font-weight:700">For</span>'+S.profiles.map(function(p){var on=p.id===S.who;return '<button class="pill sm'+(on?' on':'')+'" style="flex-shrink:0;min-height:36px" aria-pressed="'+on+'" data-a="who" data-v="'+p.id+'">'+esc(p.name)+'</button>';}).join('')+'<button class="pill sm" style="flex-shrink:0;min-height:36px" data-a="openProfiles" aria-label="Add or edit people">+</button></div></div>';}
 function feedList(){
- var all=items();
+ var all=items();if(REAL&&!S.deck){fqCheck();all=all.filter(function(x){return FQ.ids[x.id]||x.shop==='mtumba_queen';});}
  if(S.deck)return S.deck.ids.map(function(id){return all.filter(function(x){return x.id===id;})[0];});
  var q=S.query.trim().toLowerCase();
  var l=all.filter(function(i){return !i.sold&&!i.held;})
@@ -520,7 +520,7 @@ function feedView(){
   h+='<div><span class="lbl">Order via</span><div class="row">'+[['','Either'],['ig','Instagram'],['wa','WhatsApp']].map(function(v){return chip((S.via||'')===v[0],v[1],'via',v[0]);}).join('')+'</div></div>';
   h+='<button class="pill sm green" style="align-self:flex-start" data-a="saveSearch">+ Alert me when these arrive</button></div></div>';
  }
- var list=feedList();var i=list[S.idx];
+ var list=feedList();var i=list[S.idx];fqNear(list.length);
  if(i){
   var shop=SHOPS[i.shop];var r=S.reactions[i.id];
   var photos=i.imgs?i.imgs:i.video?['still 1','still 2','still 3','still 4']:(i.home?['front','side','detail','in a room']:['front','back','worn','detail']);
@@ -560,6 +560,7 @@ function feedView(){
   if(up.length)h+='<section class="wrap" style="margin-top:24px"><div class="board"><div class="row" style="justify-content:space-between;border-bottom:1px solid #4A3F36;padding-bottom:10px;margin-bottom:6px"><h2 class="h2">Up next</h2><button class="tiny" style="border:none;background:none;color:var(--paper);text-decoration:underline;padding:4px 0;cursor:pointer" data-a="allPicks">See all '+list.length+'</button></div>'+up.map(function(x,k){return '<button data-a="jump" data-v="'+(S.idx+1+k)+'" style="display:block;width:100%;text-align:left;border:none;background:none;color:var(--paper);padding:8px 0"><span class="leader serif" style="font-size:17px"><span>'+esc(x.name)+'</span><span class="dots"></span><span>'+(x.was?'<s style="opacity:.6;font-size:13px">'+fmt(x.was)+'</s> <span style="color:#FF8A7A">'+fmt(x.price)+'</span>':fmt(x.price))+'</span></span><span class="tiny soft" style="display:block;margin-top:2px">'+(x.was?'<b style="color:#FF8A7A">SALE · </b>':'')+''+esc(SHOPS[x.shop].handle)+' · #'+esc(x.code)+' · '+esc(sizeLabel(x))+' · '+esc(condLabel(x).toLowerCase())+'</span></button>';}).join('')+'<p class="tiny soft" style="margin:8px 0 0">All prices in KSh · available until sold</p></div></section>';
  }else if(list.length){
   h+='<section class="wrap" style="margin-top:24px"><div class="polaroid stack" style="text-align:center;align-items:center"><p class="h2" style="margin:0">That’s everything for now.</p><p class="small" style="margin:0">New pieces arrive all day.</p><div class="row" style="justify-content:center"><button class="pill dark" data-a="restart">Start again</button><button class="pill" data-a="saveSearch">Alert me for new ones</button></div><button class="link" data-a="prev">Back to the last piece</button></div></section>';
+ }else if(fqEndCard()){h+=fqEndCard();
  }else{
   h+='<section class="wrap" style="margin-top:24px"><div class="polaroid stack" style="text-align:center;align-items:center"><p class="h2" style="margin:0">Nothing fits these filters yet.</p><p class="small" style="margin:0">Try another size or place, or let us tell you when something arrives.</p><div class="row" style="justify-content:center"><button class="pill mustard" data-a="clearFilters">Clear filters</button><button class="pill" data-a="saveSearch">Alert me</button></div></div></section>';
  }
@@ -1290,7 +1291,7 @@ function buyerSnap(){var r={},o={},w={},f={};
  Object.keys(S.reactions||{}).forEach(function(k){if(Number(k)>=100000)r[k]=S.reactions[k];});
  Object.keys(S.offers||{}).forEach(function(k){if(Number(k)>=100000&&r[k]==='price'&&typeof S.offers[k]==='number')o[k]=S.offers[k];});
  Object.keys(S.watch||{}).forEach(function(k){if(Number(k)>=100000&&S.watch[k])w[k]=S.watch[k].at||0;});
- Object.keys(S.followed||{}).forEach(function(k){if(S.followed[k]&&k!=='mtumba_queen'&&SHOPS[k]&&SHOPS[k].real)f[k]=1;});
+ Object.keys(S.followed||{}).forEach(function(k){if(S.followed[k]&&k!=='mtumba_queen'&&(!SHOPS[k]||SHOPS[k].real))f[k]=1;});
  return {r:r,o:o,w:w,f:f,p:JSON.stringify({size:S.size||0,searches:(S.searches||[]).filter(function(s){return s.crit;}),mute:S.mute||{},quiet:!!S.quiet})};}
 function loadBuyer(){if(!ME.user||BUY.busy)return Promise.resolve();BUY.busy=true;
  return api('/api/buyer').then(function(d){var first=!S.buyerSynced,loc=buyerSnap();
@@ -1301,7 +1302,7 @@ function loadBuyer(){if(!ME.user||BUY.busy)return Promise.resolve();BUY.busy=tru
   var pr=d.prefs||{};if(pr.size!==undefined&&(!first||pr.size))S.size=pr.size;if(Array.isArray(pr.searches)&&(!first||pr.searches.length))S.searches=pr.searches;else if(first)S.searches=(S.searches||[]).filter(function(s){return s.crit;});
   if(pr.mute)S.mute=pr.mute;if(pr.quiet!==undefined)S.quiet=!!pr.quiet;
   BUY.snap=first?{r:d.reactions,o:d.offers,w:(function(){var x={};Object.keys(d.watch).forEach(function(k){x[k]=d.watch[k].at||0;});return x;})(),f:d.followed,p:JSON.stringify(pr)}:buyerSnap();
-  S.buyerSynced=1;BUY.loaded=true;BUY.busy=false;render();syncBuyerNow();}).catch(function(){BUY.busy=false;});}
+  S.buyerSynced=1;BUY.loaded=true;BUY.busy=false;render();syncBuyerNow();fqIds(Object.keys(S.reactions||{}).concat(Object.keys(S.watch||{})));fqKeys(Object.keys(S.followed||{}));}).catch(function(){BUY.busy=false;});}
 function syncBuyer(){if(!REAL||!ME.user||!BUY.loaded)return;clearTimeout(BUY.timer);BUY.timer=setTimeout(syncBuyerNow,500);}
 function syncBuyerNow(){if(!ME.user||!BUY.loaded||!BUY.snap)return;var a=BUY.snap,b=buyerSnap(),jobs=[];
  Object.keys(Object.assign({},a.r,b.r)).forEach(function(k){if(a.r[k]!==b.r[k]||(b.r[k]==='price'&&a.o[k]!==b.o[k]))jobs.push(api('/api/buyer/react',{method:'POST',body:{id:Number(k),kind:b.r[k]||null,offer:b.o[k]||0}}));});
@@ -1309,7 +1310,7 @@ function syncBuyerNow(){if(!ME.user||!BUY.loaded||!BUY.snap)return;var a=BUY.sna
  Object.keys(Object.assign({},a.w,b.w)).forEach(function(k){if(a.w[k]!==b.w[k])jobs.push(api('/api/buyer/watch',{method:'POST',body:{id:Number(k),on:b.w[k]!==undefined,at:b.w[k]||0}}).catch(function(e){delete S.watch[k];render();say(e.message||'Couldn’t set that alert.');}));});
  if(a.p!==b.p)jobs.push(api('/api/buyer/prefs',{method:'PUT',body:JSON.parse(b.p)}));
  BUY.snap=b;if(jobs.length)Promise.all(jobs).catch(function(e){say(e.message||'Couldn’t save that. Check your connection.');});}
-function loadNotes(){if(!ME.user)return Promise.resolve();return api('/api/notes').then(function(d){NOTES.length=0;(d.list||[]).forEach(function(n){NOTES.push(n);});BUY.unread=d.unread||0;render();}).catch(function(){});}
+function loadNotes(){if(!ME.user)return Promise.resolve();return api('/api/notes').then(function(d){NOTES.length=0;(d.list||[]).forEach(function(n){NOTES.push(n);});BUY.unread=d.unread||0;render();fqIds(NOTES.map(function(n){return n.item;}).filter(Boolean));}).catch(function(){});}
 function markNotesSeen(){if(!BUY.unread||BUY.seenPosting)return;BUY.seenPosting=true;api('/api/notes/seen',{method:'POST',body:{}}).then(function(){BUY.unread=0;BUY.seenPosting=false;NOTES.forEach(function(n){n.unread=false;});render();}).catch(function(){BUY.seenPosting=false;});}
 
 // ---- Phone notifications
@@ -2035,6 +2036,45 @@ function installSeller(){
  A.smHome=function(){S.mode='seller';S.sTab='home';S.screen='feed';S.sheet=null;render();window.scrollTo(0,0);};
  // The weekly round-up push opens the seller home.
  try{var q=new URLSearchParams(location.search);if(q.get('seller')==='home'){S.mode='seller';S.sTab='home';q.delete('seller');var qs=q.toString();history.replaceState(null,'',location.pathname+(qs?'?'+qs:''));}}catch(e){}
+}
+
+// ---- Stage 7c: the feed in pages. The server filters, searches and orders every live piece on Kabati and sends
+// 40 at a time; the next 40 load while the buyer swipes towards the end. Shop pages, saved pieces, followed shops,
+// alerts and links ask the server for just the pieces and shops they need.
+var FQ={key:'',ids:{},n:0,done:false,busy:false,err:false,p:null},FQS={};
+function fqParams(){var z=S.size?(Array.isArray(S.size)?S.size:[S.size]).join(','):'';
+ return {cat:S.cat||'all',sub:S.sub||'',g:isMen()?'m':'w',size:z,area:S.area&&S.area!=='all'?S.area:'',via:S.via||'',max:S.maxPrice||'',q:String(S.query||'').trim().toLowerCase().replace('#',''),sort:S.sort==='low'||S.sort==='want'?S.sort:'new',x:MY&&MY.key||''};}
+function fqQs(p){return Object.keys(p).filter(function(k){return p[k]!==''&&p[k]!==null&&p[k]!==undefined;}).map(function(k){return k+'='+encodeURIComponent(p[k]);}).join('&');}
+// Pieces and shops from the server join what the phone already has (a newer copy replaces an older one).
+function fqAdd(d){var myKey=MY&&MY.key;(d.shops||[]).forEach(function(sh){if(sh.key===myKey)return;SHOPS[sh.key]=realShop(sh);SHOPMETA[sh.key]=realMeta(sh);});
+ var at={};ITEMS.forEach(function(x,j){at[x.id]=j;});
+ (d.items||[]).forEach(function(it){if(it.shop===myKey||!SHOPS[it.shop])return;var p=realPiece(it);if(at[p.id]!==undefined)ITEMS[at[p.id]]=p;else{at[p.id]=ITEMS.length;ITEMS.push(p);}});}
+function fqMore(){if(FQ.busy||FQ.done)return FQ.p||Promise.resolve();FQ.busy=true;var key=FQ.key;
+ FQ.p=api('/api/feed?'+fqQs(fqParams())+'&o='+FQ.n).then(function(d){if(key!==FQ.key)return;fqAdd(d);(d.items||[]).forEach(function(it){FQ.ids[it.id]=1;});FQ.n=d.next||FQ.n+(d.items||[]).length;FQ.done=!!d.done;FQ.busy=false;FQ.err=false;REALOK=true;fqPendShop();render();})
+  .catch(function(){if(key!==FQ.key)return;FQ.busy=false;FQ.err=true;REALOK=true;render();});return FQ.p;}
+function fqCheck(){if(!REAL)return;var k=JSON.stringify(fqParams());if(k!==FQ.key){FQ={key:k,ids:{},n:0,done:false,busy:false,err:false,p:null};fqMore();}}
+function fqReset(){FQ.key='';fqCheck();return FQ.p||Promise.resolve();}
+// Near the end of what's loaded: get the next page.
+function fqNear(len){if(REAL&&!S.deck&&!FQ.done&&!FQ.busy&&!FQ.err&&S.idx>=len-8)setTimeout(fqMore,0);}
+function fqEndCard(){if(!REAL||S.deck)return '';
+ if(FQ.err)return '<section class="wrap" style="margin-top:24px"><div class="polaroid stack" style="text-align:center;align-items:center"><p class="small" style="margin:0">Couldn’t load more pieces. Check your internet and try again.</p><button class="pill mustard" data-a="fqRetry">Try again</button></div></section>';
+ if(!FQ.done)return '<section class="wrap" style="margin-top:24px"><div class="polaroid stack" style="text-align:center;align-items:center"><p class="small muted" style="margin:0">Loading more pieces…</p></div></section>';
+ return '';}
+// A shop page: all of that shop's pieces (once a minute at most).
+function fqShop(k){if(!REAL||!k||k==='mtumba_queen')return Promise.resolve();var f=FQS[k];if(f&&(f==='busy'||Date.now()-f<60000))return Promise.resolve();FQS[k]='busy';
+ return api('/api/feed?shop='+encodeURIComponent(k)+(MY&&MY.key?'&x='+encodeURIComponent(MY.key):'')).then(function(d){fqAdd(d);FQS[k]=Date.now();render();}).catch(function(){delete FQS[k];render();});}
+var FQPEND;function fqPendShop(){if(!FQPEND)return;var k=FQPEND;FQPEND=null;fqShop(k).then(function(){if(SHOPS[k]){S.mode='buyer';A.goShop(k);}});}
+// Saved, watched or alerted pieces, and followed shops, that aren't loaded yet.
+function fqIds(ids){if(!REAL)return Promise.resolve();var have={};ITEMS.forEach(function(x){have[x.id]=1;});
+ var need=ids.map(Number).filter(function(n){return n>=100000&&!have[n];}).filter(function(n,j,a){return a.indexOf(n)===j;});if(!need.length)return Promise.resolve();
+ var jobs=[];for(var j=0;j<need.length;j+=100)jobs.push(api('/api/feed?ids='+need.slice(j,j+100).join(',')).then(fqAdd));
+ return Promise.all(jobs).then(function(){render();}).catch(function(){});}
+function fqKeys(keys){if(!REAL)return Promise.resolve();var need=keys.filter(function(k){return k&&k!=='mtumba_queen'&&!SHOPS[k];});if(!need.length)return Promise.resolve();
+ return api('/api/feed?keys='+need.slice(0,100).map(encodeURIComponent).join(',')).then(function(d){fqAdd(d);render();}).catch(function(){});}
+function installFeedPages(){
+ A.fqRetry=function(){FQ.err=false;fqMore();render();};
+ var gs=A.goShop;A.goShop=function(v){fqShop(v);gs(v);};
+ var vi=A.viewItem;A.viewItem=function(v){var id=Number(v);if(REAL&&!byId(id)){fqIds([id]).then(function(){vi(v);});return;}vi(v);};
 }
 
 function realKindBox(D){if(D.stall===undefined){D.stall=!!(MY&&MY.stall);D.stall0=D.stall;D.location=MY&&MY.location||'';D.hours=MY&&MY.hours||'';D.landmark=MY&&MY.landmark||'';D.area=MY&&MY.area||'';}
@@ -3199,7 +3239,7 @@ if(ME.user&&ME.user.welcome&&!S.sheet)S.sheet='welcome';loadLearned();NOTES.leng
 (function(){var q=new URLSearchParams(location.search),iv=q.get('invite');if(iv&&/^[a-z0-9._]{2,30}$/.test(iv)){INVITED=iv;S.sheet='invited';history.replaceState(null,'',location.pathname);}})();
 var WPREVIEW=/[?&]welcome=1/.test(location.search);if(WPREVIEW){S.sheet='welcome';history.replaceState(null,'',location.pathname);}
 (function(){var q=new URLSearchParams(location.search);var r=q.get('signin');if(r==='ok'&&!ME.user){var ap=document.getElementById('app');if(ap){ap.style.visibility='hidden';setTimeout(function(){ap.style.visibility='';},3000);}}})();
-installTrust();installPlans();installRider();installErrors();installPilot();installSeller();
+installTrust();installPlans();installRider();installErrors();installPilot();installSeller();installFeedPages();
 realReset();
 render();
 (function(){var q=new URLSearchParams(location.search);var r=q.get('signin');if(r){history.replaceState(null,'',location.pathname);if(r==='ok'){SIGNOK=true;return;}setTimeout(function(){say(r==='unavailable'?'Google sign-in isn’t set up yet.':'Sign-in didn’t work. Please try again.');},300);}})();

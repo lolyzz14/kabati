@@ -94,7 +94,7 @@ function itemOut(row) {
   };
 }
 
-import { feedTrust, pubTrust, RULES } from './trust.js';
+import { feedFlags, trustFor, pubTrust, RULES } from './trust.js';
 import { pilotCanOpen, pilotShopOpened } from './pilot.js';
 
 export async function myShop(env, u) {
@@ -105,40 +105,10 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
   const p = url.pathname;
   const m = request.method;
 
-  // Everything buyers can see: live and on-hold pieces, plus pieces sold in the last 3 days.
-  if (p === '/api/feed' && m === 'GET') {
-    const since = Date.now() - 3 * 864e5;
-    // Stage 7c: two index lookups instead of one scan of every piece ever listed (removed and old sold pieces included).
-    const cols = 'SELECT i.rowid AS rid, i.*, s.handle FROM items i JOIN shops s ON s.id = i.shop_id';
-    const [live, sold] = await Promise.all([
-      env.DB.prepare(`${cols} WHERE i.status IN ('live','hold') ORDER BY i.created_at DESC LIMIT 1000`).all(),
-      env.DB.prepare(`${cols} WHERE i.status = 'sold' AND COALESCE(i.updated_at, i.created_at) > ? ORDER BY i.created_at DESC LIMIT 300`).bind(since).all(),
-    ]);
-    const rows = { results: live.results.concat(sold.results).sort((a, b) => b.created_at - a.created_at).slice(0, 1000) };
-    const shopRows = await env.DB.prepare("SELECT * FROM shops WHERE json_extract(data, '$.deleted') IS NULL").all();
-    const wants = {}, fol = {};
-    // Saves are counted only for the pieces being sent, not across the whole table.
-    const rids = JSON.stringify(rows.results.map(r => r.rid));
-    (await env.DB.prepare("SELECT item_id, COUNT(*) AS n FROM reacts WHERE kind = 'want' AND item_id IN (SELECT value FROM json_each(?)) GROUP BY item_id").bind(rids).all()).results.forEach(r => { wants[r.item_id] = r.n; });
-    (await env.DB.prepare('SELECT shop_id, COUNT(*) AS n FROM follows GROUP BY shop_id').all()).results.forEach(r => { fol[r.shop_id] = r.n; });
-    // Stage 5: hide pieces from shops paused for review, pieces two buyers say are sold (or the shop didn't answer
-    // about), and, for shops at the worst "listings up to date" level, old pieces nobody checked this week.
-    const { T, hide } = await feedTrust(env);
-    const now = Date.now();
-    const show = r => {
-      const t = T[r.shop_id] || {};
-      if (t.hide || hide.has(r.rid)) return false;
-      if (t.stale >= 4 && r.status === 'live' && now - r.created_at > RULES.stillDays * 864e5) {
-        const ok = parse(r.data, {}).stillOk || 0;
-        if (now - ok > 7 * 864e5) return false;
-      }
-      return true;
-    };
-    return json({
-      items: rows.results.filter(show).map(r => ({ ...itemOut(r), wants: wants[r.rid] || 0 })),
-      shops: shopRows.results.map(r => ({ ...shopOut(r), followers: fol[r.id] || 0, trust: pubTrust(T[r.id]) })),
-    });
-  }
+  // Stage 7c: the feed in pages. Filters, search and order are done here, over every live piece, 40 at a time.
+  // Other ways in: ?shop=<key> (a shop page: all its pieces), ?ids=<piece numbers> (saved pieces, links, alerts),
+  // ?keys=<shop keys> (followed shops). Each sends only the shops its pieces need.
+  if (p === '/api/feed' && m === 'GET') return json(await feedPage(env, url.searchParams));
 
   if (p === '/api/myshop' && m === 'GET') {
     const u = await currentUser(request, env);
@@ -513,4 +483,106 @@ async function signedByMeta(body, header, secret) {
   let diff = 0;
   for (let i = 0; i < want.length; i++) diff |= header.charCodeAt(i) ^ want.charCodeAt(i);
   return diff === 0;
+}
+
+// ---------- Stage 7c: feed pages ----------
+export const PAGE = 40;
+// The app's piece types, worked out from the name the same way the app does (kind() in the app).
+const KIND_SQL = `CASE
+  WHEN json_extract(i.data, '$.cat') IN ('home','pillow') THEN CASE WHEN lower(i.name) LIKE '%pillow%' OR lower(i.name) LIKE '%cushion%' OR lower(i.name) LIKE '%throw%' THEN 'cushion' ELSE 'decor' END
+  WHEN lower(i.name) LIKE '%dress%' THEN 'dress'
+  WHEN lower(i.name) LIKE '%skirt%' THEN 'skirt'
+  WHEN lower(i.name) LIKE '%shorts%' THEN 'shorts'
+  WHEN lower(i.name) LIKE '%jean%' OR lower(i.name) LIKE '%trouser%' OR lower(i.name) LIKE '%chino%' OR lower(i.name) LIKE '%pant%' THEN 'trousers'
+  WHEN lower(i.name) LIKE '%jacket%' OR lower(i.name) LIKE '%blazer%' OR lower(i.name) LIKE '%coat%' THEN 'jacket'
+  WHEN lower(i.name) LIKE '%cardigan%' OR lower(i.name) LIKE '%sweater%' OR lower(i.name) LIKE '%jumper%' OR lower(i.name) LIKE '%hoodie%' THEN 'knit'
+  WHEN lower(i.name) LIKE '%shirt%' THEN 'shirt'
+  WHEN json_extract(i.data, '$.cat') = 'bottom' THEN 'trousers'
+  WHEN json_extract(i.data, '$.cat') = 'outer' THEN 'jacket'
+  ELSE 'top' END`;
+const HOME_SQL = "json_extract(i.data, '$.cat') IN ('home','pillow')";
+const WANTS_SQL = "(SELECT COUNT(*) FROM reacts r WHERE r.item_id = i.rowid AND r.kind = 'want')";
+const SHOWN_HANDLE = "CASE WHEN json_extract(s.data, '$.igState') = 'ok' AND COALESCE(json_extract(s.data, '$.ig'), '') != '' THEN '@' || json_extract(s.data, '$.ig') ELSE COALESCE(NULLIF(s.name, ''), s.handle) END";
+
+function sizesOf(v) {
+  return String(v || '').split(',').map(x => x.trim()).filter(Boolean).slice(0, 12).map(x => (/^\d+$/.test(x) ? Number(x) : x));
+}
+
+export async function feedPage(env, q) {
+  const now = Date.now();
+  const F = await feedFlags(env);
+  const where = [], bind = [];
+  const add = (sql, ...b) => { where.push(sql); bind.push(...b); };
+  // Never shown: shops paused for review, pieces reported sold (or not answered), deleted shops,
+  // and, for shops at the worst "listings up to date" level, old pieces nobody checked this week.
+  add("s.id NOT IN (SELECT value FROM json_each(?))", JSON.stringify(F.hide));
+  add("i.rowid NOT IN (SELECT value FROM json_each(?))", JSON.stringify(F.items));
+  add("json_extract(s.data, '$.deleted') IS NULL");
+  add(`NOT (s.id IN (SELECT value FROM json_each(?)) AND i.status = 'live' AND i.created_at < ? AND COALESCE(json_extract(i.data, '$.stillOk'), 0) < ?)`,
+    JSON.stringify(F.stale4), now - RULES.stillDays * 864e5, now - 7 * 864e5);
+  const mine = cleanKey(q.get('x'));
+  if (mine) add('s.handle != ?', mine);
+
+  let order = 'i.created_at DESC', limit = PAGE, offset = 0, mode = 'page';
+  const orderBind = [];
+  if (q.get('shop')) {
+    mode = 'shop';
+    const k = cleanKey(q.get('shop'));
+    add('s.handle = ?', k);
+    add("(i.status IN ('live','hold') OR (i.status = 'sold' AND COALESCE(i.updated_at, i.created_at) > ?))", now - 3 * 864e5);
+    limit = 500;
+  } else if (q.get('ids')) {
+    mode = 'ids';
+    const ids = String(q.get('ids')).split(',').map(Number).filter(n => n > 100000).slice(0, 100).map(n => n - 100000);
+    add('i.rowid IN (SELECT value FROM json_each(?))', JSON.stringify(ids));
+    add("i.status IN ('live','hold','sold')");
+    limit = 100;
+  } else if (q.get('keys')) {
+    return { items: [], shops: await shopsOut(env, String(q.get('keys')).split(',').map(cleanKey).filter(Boolean).slice(0, 100), 'handle'), done: true };
+  } else {
+    add("i.status IN ('live','hold')");
+    const cat = q.get('cat') || 'all', sub = q.get('sub') || '';
+    if (cat === 'home') add(HOME_SQL);
+    else if (cat === 'clothes') add('NOT ' + HOME_SQL);
+    if ((cat === 'home' || cat === 'clothes') && sub) add(`(${KIND_SQL}) = ?`, sub);
+    // Men's sizes are letters, women's are numbers (as in the app); home pieces suit everyone.
+    const men = q.get('g') === 'm';
+    add(`(${HOME_SQL} OR (json_type(i.data, '$.size') = 'text') = ?)`, men ? 1 : 0);
+    const sizes = sizesOf(q.get('size'));
+    if (sizes.length) add(`(${HOME_SQL} OR json_extract(i.data, '$.size') IN (SELECT value FROM json_each(?)))`, JSON.stringify(sizes));
+    if (q.get('area')) add('s.area = ?', String(q.get('area')).slice(0, 80));
+    if (q.get('via') === 'ig') add("json_extract(s.data, '$.igState') = 'ok' AND COALESCE(json_extract(s.data, '$.ig'), '') != ''");
+    if (q.get('via') === 'wa') add("COALESCE(json_extract(s.data, '$.wa'), '') != ''");
+    const max = Number(q.get('max')) || 0;
+    if (max > 0) add('i.price < ?', max);
+    const text = String(q.get('q') || '').toLowerCase().replace('#', '').trim().slice(0, 60);
+    if (text) add(`instr(lower(i.name || ' ' || ${SHOWN_HANDLE} || ' ' || i.code), ?) > 0`, text);
+    // Shops shown lower (health or out-of-date pieces) come after the rest, as in the app.
+    const sort = q.get('sort');
+    order = '(s.id IN (SELECT value FROM json_each(?))), ' + (sort === 'low' ? 'i.price ASC, i.created_at DESC' : sort === 'want' ? WANTS_SQL + ' DESC, i.created_at DESC' : 'i.created_at DESC');
+    orderBind.push(JSON.stringify(F.low));
+    offset = Math.max(0, Math.min(100000, Number(q.get('o')) || 0));
+  }
+  const rows = (await env.DB.prepare(
+    `SELECT i.rowid AS rid, i.*, s.handle, ${WANTS_SQL} AS wants FROM items i JOIN shops s ON s.id = i.shop_id
+     WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ? OFFSET ?`
+  ).bind(...bind, ...orderBind, limit + 1, offset).all()).results;
+  const more = mode === 'page' && rows.length > limit;
+  const list = rows.slice(0, limit);
+  const shopIds = [...new Set(list.map(r => r.shop_id))];
+  // A shop page needs its shop even before it has pieces (a new shop's link).
+  const shops = mode === 'shop' ? await shopsOut(env, [cleanKey(q.get('shop'))], 'handle') : await shopsOut(env, shopIds, 'id');
+  return { items: list.map(r => ({ ...itemOut(r), wants: r.wants || 0 })), shops, done: !more, next: offset + list.length };
+}
+
+function cleanKey(k) { k = String(k || '').toLowerCase(); return /^[a-z0-9._]{1,40}$/.test(k) ? k : ''; }
+
+async function shopsOut(env, list, by) {
+  if (!list.length) return [];
+  const rows = (await env.DB.prepare(`SELECT * FROM shops WHERE ${by} IN (SELECT value FROM json_each(?)) AND json_extract(data, '$.deleted') IS NULL`).bind(JSON.stringify(list)).all()).results;
+  const ids = rows.map(r => r.id);
+  const fol = {};
+  if (ids.length) (await env.DB.prepare('SELECT shop_id, COUNT(*) AS n FROM follows WHERE shop_id IN (SELECT value FROM json_each(?)) GROUP BY shop_id').bind(JSON.stringify(ids)).all()).results.forEach(r => { fol[r.shop_id] = r.n; });
+  const T = await trustFor(env, ids);
+  return rows.map(r => ({ ...shopOut(r), followers: fol[r.id] || 0, trust: pubTrust(T[r.id]) }));
 }

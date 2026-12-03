@@ -77,6 +77,7 @@ export async function refreshTrust(env, force) {
   (await env.DB.prepare('SELECT shop_id, COUNT(*) AS n FROM stale_log WHERE created_at > ? GROUP BY shop_id').bind(now - 30 * DAY).all()).results.forEach(r => { staleN[r.shop_id] = r.n; });
 
   const R = ringsFrom(shops, orders, acts);
+  const FL = {};
   const byShop = {};
   shops.forEach(s => { byShop[s.id] = { o: [], all: [] }; });
   orders.forEach(o => { if (!byShop[o.shop_id]) return; byShop[o.shop_id].all.push(o); if (o.status === 'done' || o.status === 'delivered') byShop[o.shop_id].o.push(o); });
@@ -119,8 +120,11 @@ export async function refreshTrust(env, force) {
       health: H.tier, stale: tier, verified, low: H.tier === 'lower' || tier >= 2, hide: H.tier === 'paused', ring: !!ringFlag, wiped,
     };
     stmts.push(env.DB.prepare('INSERT OR REPLACE INTO shop_trust (shop_id, data, updated_at) VALUES (?, ?, ?)').bind(s.id, JSON.stringify(T), now));
+    FL[s.id] = T;
   }
   for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
+  // Stage 7c: the few shops the feed treats differently, in one small row, so a feed page never reads every shop's standing.
+  await env.DB.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('feed_flags', ?)").bind(JSON.stringify(flagsOf(FL))).run();
   await env.DB.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('rings', ?)").bind(JSON.stringify({ at: now, rings: R.rings, signs: R.signs })).run();
 }
 export async function trustDirty(env) { await env.DB.prepare("DELETE FROM config WHERE key = 'trust_at'").run(); }
@@ -234,6 +238,25 @@ export function soldDue(from, days) {
   return t;
 }
 
+function flagsOf(T) {
+  const f = { hide: [], low: [], stale4: [] };
+  for (const [id, t] of Object.entries(T)) { if (t.hide) f.hide.push(id); if (t.low) f.low.push(id); if (t.stale >= 4) f.stale4.push(id); }
+  return f;
+}
+// Stage 7c: what feed pages need: the shops to hide, show lower or check for old pieces, and pieces to hide.
+export async function feedFlags(env) {
+  let f = parse((await env.DB.prepare("SELECT value FROM config WHERE key = 'feed_flags'").first() || {}).value, null);
+  if (!f) { const T = {}; (await env.DB.prepare('SELECT shop_id, data FROM shop_trust').all()).results.forEach(r => { T[r.shop_id] = parse(r.data, {}); }); f = flagsOf(T); }
+  const hide = [];
+  (await env.DB.prepare("SELECT item_rid, SUM(status = 'open') AS o, SUM(status = 'noans') AS na FROM sold_reports WHERE status IN ('open','noans') GROUP BY item_rid").all()).results
+    .forEach(r => { if (r.o >= 2 || r.na > 0) hide.push(r.item_rid); });
+  return { ...f, items: hide };
+}
+export async function trustFor(env, ids) {
+  const T = {};
+  if (ids.length) (await env.DB.prepare('SELECT shop_id, data FROM shop_trust WHERE shop_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(ids)).all()).results.forEach(r => { T[r.shop_id] = parse(r.data, {}); });
+  return T;
+}
 // What the feed needs: public trust per shop, and pieces to hide.
 export async function feedTrust(env) {
   const T = {};

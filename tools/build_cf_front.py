@@ -517,8 +517,16 @@ rep("installErrors();installPilot();", "installErrors();installPilot();installSe
 rep("S.stock.forEach(function(k){if(k.sid===v)k.status='sold';});say('Marked sold. It shows as SOLD on Kabati.');", "S.stock.forEach(function(k){if(k.sid===v){k.status='sold';k.soldAt=Date.now();}});say('Marked sold everywhere on Kabati. Buyers who saved it will be told.');")
 rep("status:it.status==='sold'?'sold':'posted',made:it.created,", "status:it.status==='sold'?'sold':'posted',soldAt:it.soldAt||0,made:it.created,")
 rep("(n.type==='pro'?'<button", "(n.type==='weekly'?'<button class=\"link tiny\" style=\"padding:0;margin-top:2px\" data-a=\"smHome\">See your shop</button>':n.type==='pro'?'<button")
+# ---- Stage 7c: feed pages (see tools/parts/feedpages.js, feedPage in src/shops.js)
+rep("function loadFeed(){return api('/api/feed').then(function(d){applyFeed(d);render();}).catch(function(){REALOK=true;render();});}", "function loadFeed(){return fqReset();}")
+rep("function feedList(){\n var all=items();", "function feedList(){\n var all=items();if(REAL&&!S.deck){fqCheck();all=all.filter(function(x){return FQ.ids[x.id]||x.shop==='mtumba_queen';});}")
+rep(" var list=feedList();var i=list[S.idx];\n if(i){", " var list=feedList();var i=list[S.idx];fqNear(list.length);\n if(i){")
+rep(" }else{\n  h+='<section class=\"wrap\" style=\"margin-top:24px\"><div class=\"polaroid stack\" style=\"text-align:center;align-items:center\"><p class=\"h2\" style=\"margin:0\">Nothing fits these filters yet.</p>", " }else if(fqEndCard()){h+=fqEndCard();\n }else{\n  h+='<section class=\"wrap\" style=\"margin-top:24px\"><div class=\"polaroid stack\" style=\"text-align:center;align-items:center\"><p class=\"h2\" style=\"margin:0\">Nothing fits these filters yet.</p>")
+# a ?shop= link: load that shop, then open it
+rep("var PENDSHOP=(new URLSearchParams(location.search)).get('shop');\nfunction applyFeed(d){", "var PENDSHOP=(new URLSearchParams(location.search)).get('shop');FQPEND=PENDSHOP;if(PENDSHOP)try{history.replaceState(null,'',location.pathname);}catch(e){}\nfunction applyFeed(d){")
+rep("installErrors();installPilot();installSeller();", "installErrors();installPilot();installSeller();installFeedPages();")
 assert s.count('ERRORSJS_HERE')==1
-s=s.replace('ERRORSJS_HERE', open('tools/parts/errors.js').read()+'\n'+open('tools/parts/pilot.js').read()+'\n'+open('tools/parts/seller.js').read())
+s=s.replace('ERRORSJS_HERE', open('tools/parts/errors.js').read()+'\n'+open('tools/parts/pilot.js').read()+'\n'+open('tools/parts/seller.js').read()+'\n'+open('tools/parts/feedpages.js').read())
 pl=open('./src/places.js').read().replace('export const ','var ')
 assert 'var COUNTIES' in pl and 'var PLACES' in pl
 s=s.replace('var PLACESJS=PLACESJS_HERE;', pl)

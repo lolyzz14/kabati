@@ -1,3 +1,4 @@
+import json
 from playwright.sync_api import sync_playwright
 errs=[]
 BASE='http://localhost:8787'
@@ -18,7 +19,7 @@ with sync_playwright() as p:
     c('[data-a=spKind][data-v=online]'); print('note:', pg.locator('text=/moved online, with your old address/').count())
     pg.screenshot(path='/tmp/sw1.png', full_page=True)
     c('[data-a=spSave]'); pg.wait_for_timeout(1300); print('saved:', toast())
-    sh=pg.evaluate("fetch('/api/feed').then(r=>r.json())")['shops']; sh=[x for x in sh if x['key']==key][0]
+    sh=pg.evaluate("fetch('/api/feed?keys='+" + json.dumps(key) + ").then(r=>r.json())")['shops']; sh=[x for x in sh if x['key']==key][0]
     print('public:', sh['stall'], sh['location'], sh['switched'])
     pg.goto(BASE+'/?shop='+key); pg.wait_for_timeout(1500)
     print('buyer note:', pg.locator('text=/Moved online on/').count(), '|', pg.locator('text=/They used to be at/').inner_text() if pg.locator('text=/They used to be at/').count() else '-', '| visit card:', pg.locator('text=/Visit the shop/').count())
@@ -27,5 +28,5 @@ with sync_playwright() as p:
     c('[data-a=spOpen]'); c('[data-a=spKind][data-v=stall]'); c('[data-a=spSave]'); print('no spot:', toast())
     pg.fill('#spsl','Shop 12, Ground floor'); pg.fill('#spsa','Sarit Centre'); c('[data-a=spSave]'); pg.wait_for_timeout(1300)
     pg.goto(BASE+'/?shop='+key); pg.wait_for_timeout(1500); print('back to stall note:', pg.locator('text=/you can now visit this shop/').count(), '| visit card:', pg.locator('text=/Visit the shop/').count())
-    sh=pg.evaluate("fetch('/api/feed').then(r=>r.json())")['shops']; sh=[x for x in sh if x['key']==key][0]; print('after back:', sh['stall'], sh['location'], sh['area'], sh['showArea'])
+    sh=pg.evaluate("fetch('/api/feed?keys='+" + json.dumps(key) + ").then(r=>r.json())")['shops']; sh=[x for x in sh if x['key']==key][0]; print('after back:', sh['stall'], sh['location'], sh['area'], sh['showArea'])
     print('ERR',errs)

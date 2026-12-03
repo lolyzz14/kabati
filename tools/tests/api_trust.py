@@ -85,7 +85,7 @@ with sync_playwright() as p:
 
     # --- feed trust numbers for Shop One
     sql("DELETE FROM config WHERE key='trust_at'"); tick()
-    F = b2('/api/feed'); t1 = [x for x in F['shops'] if x['key'] == k1][0]['trust']
+    F = b2('/api/feed?keys=' + k1); t1 = [x for x in F['shops'] if x['key'] == k1][0]['trust']  # Stage 7c: shops by key
     ok(t1['sales'] == 3 and t1['upheld'] == 1 and t1['n'] > 0 and 'health' not in t1 and 'ring' not in t1, 'public trust: %s' % json.dumps(t1))
     T = s1('/api/myshop/trust')['trust']; ok(T['health']['young'] and T['upheld'] == 1, 'seller health (young shop): %s' % json.dumps(T['health']))
 
@@ -132,5 +132,5 @@ with sync_playwright() as p:
     per = {x['shop']: x for x in G['per']}; ra = [v for k, v in per.items() if 'ring' in k][0]
     ok(ra['n'] < ra['rawN'], 'ring ratings count less: %s of %s' % (ra['n'], ra['rawN']))
     ad('/api/admin/trust/rings', 'POST', {'key': rings[0]['key'], 'act': 'wiped'})
-    F = b2('/api/feed'); ok(all(x['trust']['n'] == 0 for x in F['shops'] if 'ring' in x['key']), 'wiped: ratings gone from shop pages')
+    F = b2('/api/feed?keys=ring_a,ring_b'); ok(len(F['shops']) == 2 and all(x['trust']['n'] == 0 for x in F['shops'] if 'ring' in x['key']), 'wiped: ratings gone from shop pages')
     print('ERRORS?', [l for l in open('/tmp/wr.log').read().splitlines() if 'Error' in l or 'error' in l][-5:])

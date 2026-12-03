@@ -5,7 +5,7 @@ function buyerSnap(){var r={},o={},w={},f={};
  Object.keys(S.reactions||{}).forEach(function(k){if(Number(k)>=100000)r[k]=S.reactions[k];});
  Object.keys(S.offers||{}).forEach(function(k){if(Number(k)>=100000&&r[k]==='price'&&typeof S.offers[k]==='number')o[k]=S.offers[k];});
  Object.keys(S.watch||{}).forEach(function(k){if(Number(k)>=100000&&S.watch[k])w[k]=S.watch[k].at||0;});
- Object.keys(S.followed||{}).forEach(function(k){if(S.followed[k]&&k!=='mtumba_queen'&&SHOPS[k]&&SHOPS[k].real)f[k]=1;});
+ Object.keys(S.followed||{}).forEach(function(k){if(S.followed[k]&&k!=='mtumba_queen'&&(!SHOPS[k]||SHOPS[k].real))f[k]=1;});
  return {r:r,o:o,w:w,f:f,p:JSON.stringify({size:S.size||0,searches:(S.searches||[]).filter(function(s){return s.crit;}),mute:S.mute||{},quiet:!!S.quiet})};}
 function loadBuyer(){if(!ME.user||BUY.busy)return Promise.resolve();BUY.busy=true;
  return api('/api/buyer').then(function(d){var first=!S.buyerSynced,loc=buyerSnap();
@@ -16,7 +16,7 @@ function loadBuyer(){if(!ME.user||BUY.busy)return Promise.resolve();BUY.busy=tru
   var pr=d.prefs||{};if(pr.size!==undefined&&(!first||pr.size))S.size=pr.size;if(Array.isArray(pr.searches)&&(!first||pr.searches.length))S.searches=pr.searches;else if(first)S.searches=(S.searches||[]).filter(function(s){return s.crit;});
   if(pr.mute)S.mute=pr.mute;if(pr.quiet!==undefined)S.quiet=!!pr.quiet;
   BUY.snap=first?{r:d.reactions,o:d.offers,w:(function(){var x={};Object.keys(d.watch).forEach(function(k){x[k]=d.watch[k].at||0;});return x;})(),f:d.followed,p:JSON.stringify(pr)}:buyerSnap();
-  S.buyerSynced=1;BUY.loaded=true;BUY.busy=false;render();syncBuyerNow();}).catch(function(){BUY.busy=false;});}
+  S.buyerSynced=1;BUY.loaded=true;BUY.busy=false;render();syncBuyerNow();fqIds(Object.keys(S.reactions||{}).concat(Object.keys(S.watch||{})));fqKeys(Object.keys(S.followed||{}));}).catch(function(){BUY.busy=false;});}
 function syncBuyer(){if(!REAL||!ME.user||!BUY.loaded)return;clearTimeout(BUY.timer);BUY.timer=setTimeout(syncBuyerNow,500);}
 function syncBuyerNow(){if(!ME.user||!BUY.loaded||!BUY.snap)return;var a=BUY.snap,b=buyerSnap(),jobs=[];
  Object.keys(Object.assign({},a.r,b.r)).forEach(function(k){if(a.r[k]!==b.r[k]||(b.r[k]==='price'&&a.o[k]!==b.o[k]))jobs.push(api('/api/buyer/react',{method:'POST',body:{id:Number(k),kind:b.r[k]||null,offer:b.o[k]||0}}));});
@@ -24,7 +24,7 @@ function syncBuyerNow(){if(!ME.user||!BUY.loaded||!BUY.snap)return;var a=BUY.sna
  Object.keys(Object.assign({},a.w,b.w)).forEach(function(k){if(a.w[k]!==b.w[k])jobs.push(api('/api/buyer/watch',{method:'POST',body:{id:Number(k),on:b.w[k]!==undefined,at:b.w[k]||0}}).catch(function(e){delete S.watch[k];render();say(e.message||'Couldn’t set that alert.');}));});
  if(a.p!==b.p)jobs.push(api('/api/buyer/prefs',{method:'PUT',body:JSON.parse(b.p)}));
  BUY.snap=b;if(jobs.length)Promise.all(jobs).catch(function(e){say(e.message||'Couldn’t save that. Check your connection.');});}
-function loadNotes(){if(!ME.user)return Promise.resolve();return api('/api/notes').then(function(d){NOTES.length=0;(d.list||[]).forEach(function(n){NOTES.push(n);});BUY.unread=d.unread||0;render();}).catch(function(){});}
+function loadNotes(){if(!ME.user)return Promise.resolve();return api('/api/notes').then(function(d){NOTES.length=0;(d.list||[]).forEach(function(n){NOTES.push(n);});BUY.unread=d.unread||0;render();fqIds(NOTES.map(function(n){return n.item;}).filter(Boolean));}).catch(function(){});}
 function markNotesSeen(){if(!BUY.unread||BUY.seenPosting)return;BUY.seenPosting=true;api('/api/notes/seen',{method:'POST',body:{}}).then(function(){BUY.unread=0;BUY.seenPosting=false;NOTES.forEach(function(n){n.unread=false;});render();}).catch(function(){BUY.seenPosting=false;});}
 
 // ---- Phone notifications
