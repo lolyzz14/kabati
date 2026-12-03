@@ -96,7 +96,9 @@ async function appPage(request, env, url) {
   if (inm) h.set('if-none-match', inm);
   const a = await env.ASSETS.fetch(new Request(new URL('/_b/index.html.br', url), { headers: h })).catch(() => null);
   if (!a) return plain();
-  const out = { etag: a.headers.get('etag') || '', 'cache-control': 'public, max-age=0, must-revalidate', vary: 'accept-encoding' };
+  // no-transform: Cloudflare sends the page exactly as made (it would otherwise unpack it to add the analytics
+  // script and re-compress it more lightly). The analytics script is already in the page.
+  const out = { etag: a.headers.get('etag') || '', 'cache-control': 'public, max-age=0, must-revalidate, no-transform', vary: 'accept-encoding' };
   if (a.status === 304) return new Response(null, { status: 304, headers: out });
   if (!a.ok) return plain();
   return new Response(a.body, { headers: { ...out, 'content-type': 'text/html; charset=utf-8', 'content-encoding': 'br' }, encodeBody: 'manual' });
