@@ -33,6 +33,10 @@ export default {
         }
         return res;
       }
+      // Domain (3 Dec 2026): rider links opened on the old workers.dev address go on to kabati.co.ke.
+      if (env.APP_URL && url.hostname === 'kabati.19kabati88.workers.dev' && url.pathname.startsWith('/r/')) {
+        return Response.redirect(env.APP_URL.replace(/\/$/, '') + url.pathname + url.search, 301);
+      }
       if (url.pathname.startsWith('/photos/')) return await photo(request, env, url);
       // The rider link (Stage 6d): a small page of its own, so it opens fast on any phone.
       if (/^\/r\/[A-Za-z0-9_-]{16}$/.test(url.pathname)) {

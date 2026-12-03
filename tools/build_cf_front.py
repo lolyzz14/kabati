@@ -534,5 +534,10 @@ s=s.replace('PLANSJS_HERE', open('tools/parts/plans.js').read())
 s=s.replace('RIDERJS_HERE', open('tools/parts/rider.js').read())
 s=s.replace('ERRORSJS_HERE', open('tools/parts/errors.js').read())
 s=s.replace('var WACC=WACC_HERE;', 'var WACC='+open('tools/data/countries.json').read()+';')
+# Domain (3 Dec 2026): the old workers.dev address sends people on to kabati.co.ke (same page, same ?code).
+# Done in the page because the worker doesn't see page loads (assets are served first); costs nothing.
+MOVE = "<script>if(location.hostname==='kabati.19kabati88.workers.dev')location.replace('https://kabati.co.ke'+location.pathname+location.search+location.hash)</script>"
+assert s.count('<head>') == 1
+s = s.replace('<head>', '<head>' + MOVE, 1)
 open(dst, 'w').write(s)
 print('ok', len(s))
