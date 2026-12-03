@@ -70,13 +70,13 @@ function cropBlob(src,c){c=c||{x:0.5,y:0.5,z:1,fit:false};var b=FULL[src];var ur
 function uploadCropped(src,c){if(/^\/photos\//.test(src))return Promise.resolve(src);return cropBlob(src,c).then(upload);}
 
 // ---- Save for Instagram: the 4:5 photos to the phone, and the caption copied.
-function igCaption(k){var lines=[k.name];var sz=k.size!=null&&k.size!==''?'Size '+k.size:'';var bits=[sz,k.cond].filter(Boolean).join(' · ');if(bits)lines.push(bits);lines.push('KSh '+fmt(k.price));lines.push('');lines.push('Order on Kabati: https://'+shopLink());return lines.join('\n');}
+function igCaption(k){var lines=[k.name];var sz=k.size!=null&&k.size!==''?'Size '+k.size:'';var bits=[sz,k.cond].filter(Boolean).join(' · ');if(bits)lines.push(bits);lines.push('KSh '+fmt(k.price));lines.push('');lines.push('Shop by size on Kabati: https://'+shopLink());return lines.join('\n');}
 function igPrep(sid){var k=S.stock.filter(function(x){return x.sid===sid;})[0];if(!k)return;var urls=(k.imgs||[]).filter(function(u){return /^\/photos\//.test(u);});if(!urls.length){say('This piece’s photos are still uploading. Try again in a moment.');return;}
  IGPREP={sid:sid,files:null,cap:igCaption(k)};render();
  Promise.all(urls.map(function(u,j){return fetch(u).then(function(r){return r.blob();}).then(function(b){return new File([b],(k.code||'kabati')+'-'+(j+1)+'.jpg',{type:'image/jpeg'});});})).then(function(fs){if(!IGPREP||IGPREP.sid!==sid)return;IGPREP.files=fs;render();}).catch(function(){IGPREP=null;render();say('Couldn’t get the photos. Check your connection.');});}
 function igSave(){var P=IGPREP;if(!P||!P.files)return;try{navigator.clipboard.writeText(P.cap).catch(function(){});}catch(e){}
  if(navigator.canShare&&navigator.canShare({files:P.files})){navigator.share({files:P.files}).then(function(){say('Caption copied. Paste it when you post.');}).catch(function(){});}
  else{P.files.forEach(function(f){var a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();});say('Photos saved and caption copied.');}}
-function igSheet(){var P=IGPREP;if(!P)return '';var h='<p class="serif" style="margin:0 44px 6px 0;font-size:22px;font-weight:800">Save for Instagram</p>';
+function igSheet(){var P=IGPREP;if(!P)return '';var h='<p class="serif" style="margin:0 44px 2px 0;font-size:22px;font-weight:800">Post on Instagram</p><p class="tiny muted" style="margin:0 0 8px">'+esc(SM_ACT)+'</p>';
  if(!P.files)return h+'<p class="small muted">Getting your photos…</p>';
  return h+'<p class="small" style="margin:0 0 10px;line-height:1.6">'+P.files.length+(P.files.length===1?' photo, ':' photos, ')+'already shaped 4:5 for the Instagram feed. Tap <strong>Save photos</strong>, then choose “Save Images”. Then post them as a carousel and paste the caption.</p><p class="small" style="margin:0 0 10px;line-height:1.6;white-space:pre-line;background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px">'+esc(P.cap)+'</p><div class="row" style="gap:8px"><button class="pill dark" data-a="igSave">Save photos</button><button class="pill" data-a="igCopy">Copy caption</button></div>';}

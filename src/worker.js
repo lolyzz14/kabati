@@ -13,6 +13,7 @@ import { planRoutes, planReminders, stkCallback, c2bRoutes, planSweep } from './
 import { errorRoutes, logError, sweepErrors, phoneLabel } from './errors.js';
 import { accountRoutes } from './account.js';
 import { pilotRoutes, pilotMe, pilotSummary } from './pilot.js';
+import { sellerWeekly, isWeeklyRun } from './seller.js';
 
 const SESSION_DAYS = 90;
 const CODE_MINUTES = 10;
@@ -63,6 +64,7 @@ export default {
     job('Pro reminders', planReminders(env));
     job('Error log clean-up', sweepErrors(env));
     if (event.cron === '0 16 * * *') job('Pilot summary', pilotSummary(env));
+    if (isWeeklyRun(event.cron)) job('Seller weekly round-up', sellerWeekly(env));
   },
 };
 

@@ -5,6 +5,7 @@
 // - Admin → Pilot: one row per shop (which step it's on, pieces, orders, last active, errors), invites, Gmails, feedback, settings.
 // - Send feedback: saved for the admin with the screen and a short phone label.
 // - 7pm summary: one phone notification to the admin with what needs doing.
+import { sellerWeekly } from './seller.js';
 import { giftPro, standing, today } from './plans.js';
 import { pushTo } from './push.js';
 import { phoneLabel } from './errors.js';
@@ -310,6 +311,7 @@ export async function pilotRoutes(request, env, url, { currentUser, json, wait, 
         return json({ ok: true, n: shops.length });
       }
       if (b.do === 'summary') return json({ summary: await pilotSummary(env) });
+      if (b.do === 'weekly') return json({ sent: await sellerWeekly(env) });
       return json({ error: 'That didn’t work. Refresh the page and try again.' }, 400);
     }
   }

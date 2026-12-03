@@ -24,8 +24,9 @@ function pjSheet(){var J=PIL.j||{},h='';
   if(R.listMode&&!R.added)h+='<p class="small" style="margin:0 0 12px;line-height:1.6">Kabati will add <strong>'+esc(R.email)+'</strong>, usually within a day, and let you know. Then open Kabati, tap <strong>Sign in</strong> and use that Gmail.'+(seller?' After that, tap <strong>Sell</strong> to open your shop.':'')+'</p><button class="pill dark" style="width:100%" data-a="closeSheet">OK</button>';
   else h+='<p class="small" style="margin:0 0 12px;line-height:1.6">Now sign in with Google using <strong>'+esc(R.email)+'</strong>.'+(seller?' Then you can open your shop.':'')+'</p><button class="pill dark" style="width:100%;min-height:50px" data-a="signInOpen">Sign in</button>';
   return h;}
- if(J.code){h+='<p class="serif" style="margin:0 44px 6px 0;font-size:24px;font-weight:800">'+(J.name?'Hi '+esc(J.name.split(' ')[0])+'! ':'')+'Join the Kabati pilot</p><p class="small" style="margin:0 0 14px;line-height:1.6">You’re invited to be one of the first shops on Kabati. Buyers find your pieces by their size. Listing is free.</p>';}
- else h+='<p class="serif" style="margin:0 44px 6px 0;font-size:24px;font-weight:800">Join the Kabati pilot</p><p class="small" style="margin:0 0 14px;line-height:1.6">Kabati is open to a small group for now. Leave your Gmail and we’ll add you.</p>';
+ h+='<p class="tiny" style="margin:0 44px 4px 0;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--rust)">Kabati: '+esc(SM_HEAD)+'</p>';
+ if(J.code){h+='<p class="serif" style="margin:0 44px 6px 0;font-size:24px;font-weight:800">'+(J.name?'Hi '+esc(J.name.split(' ')[0])+'! ':'')+'Join the Kabati pilot</p><p class="small" style="margin:0 0 10px;line-height:1.6">You’re invited to be one of the first shops on Kabati. Listing is free.</p>'+pjWhy(true);}
+ else h+='<p class="serif" style="margin:0 44px 6px 0;font-size:24px;font-weight:800">Join the Kabati pilot</p><p class="small" style="margin:0 0 10px;line-height:1.6">Kabati is open to a small group for now. Leave your Gmail and we’ll add you.</p>'+pjWhy(false);
  if(J.err)h+='<p class="small" style="margin:0 0 10px;background:#FBE7E3;border-radius:12px;padding:8px 12px">'+esc(J.err)+'</p>';
  h+='<label class="lbl">Your name</label>'+plInput('jname','e.g. Wanjiru')+'<label class="lbl" style="margin-top:10px">Your Gmail</label>'+plInput('jemail','you@gmail.com','email',' inputmode="email" autocomplete="email"')
   +'<p class="tiny muted" style="margin:6px 0 0;line-height:1.5">Use the Gmail you’ll sign in with. We only use it to let you into Kabati.</p>'
@@ -33,6 +34,9 @@ function pjSheet(){var J=PIL.j||{},h='';
   +'<p class="tiny muted" style="margin:12px 0 0;line-height:1.5">See our <a href="/privacy.html" style="color:inherit">privacy policy</a>.</p>';
  return h;}
 
+// Stage 7d: what Kabati does, for shops and for buyers (the joiner's own side first). Lines are in parts/seller.js.
+function pjWhy(seller){var b=function(t,x){return '<div style="background:var(--sand);border-radius:12px;padding:8px 12px"><p class="tiny" style="margin:0;font-weight:800">'+t+'</p><p class="small" style="margin:2px 0 0;line-height:1.5">'+x+'</p></div>';};
+ var a=b('For shops',SM_SHOP),c=b('For buyers',SM_BUY);return '<div class="stack" style="gap:6px;margin:0 0 14px">'+(seller?a+c:c+a)+'</div>';}
 // ---- open-shop gate (2B): signed in, no shop, no invite.
 function pilotGateView(){var h=topBar('for sellers')+'<main class="wrap stack" style="margin-top:10px;gap:14px"><button class="link" style="align-self:flex-start" data-a="setMode" data-v="buyer">← Back</button>';
  h+='<h1 class="h1">Selling on Kabati</h1><p class="small" style="margin:0;line-height:1.6">Kabati is in a small pilot with a few hand-picked shops. To open a shop now, you need an invite from Kabati.</p>';
@@ -54,7 +58,7 @@ function fbGroup(){var g=plOn()&&ME.pilot.waGroup;if(!g)return '';return '<a cla
 function plaLoad(){if(PILA.busy)return;PILA.busy=true;api('/api/admin/pilot').then(function(d){PILA.d=d;PILA.busy=false;var s=d.settings||{};PIL.f.sGate=!!s.gate;PIL.f.sList=!!s.listMode;PIL.f.sNotice=!!s.notice;PIL.f.sWa=s.waGroup||'';PIL.f.sPro=s.proUntil||'';render();}).catch(function(e){PILA.busy=false;PILA.d={err:e.message};render();});}
 function plaPost(body){return api('/api/admin/pilot',{method:'POST',body:body});}
 function inviteMsg(name,code){var S2=(PILA.d&&PILA.d.settings)||{},link=location.origin+'/?pilot='+code;
- return 'Hi '+name.split(' ')[0]+'! 👋 I’d love you to be one of the first shops on Kabati. It’s a new app where buyers find clothes from Kenyan Instagram and WhatsApp shops by their size.\n\nListing is free'+(S2.proUntil?', and you get Kabati Pro free until '+plDate(S2.proUntil):'')+'.\n\nJoin here: '+link+'\n\n'+(S2.listMode?'Use the Gmail you’ll sign in with. I’ll let you know as soon as you can sign in.':'Sign in with Google, then open your shop. It takes about 5 minutes.');}
+ return '*Kabati: your Instagram shop, organised*\n\nHi '+name.split(' ')[0]+'! 👋 I’d love you to be one of the first shops on Kabati.\n\n*For you:* upload your pieces once, and your stock, orders and payments are in one place. Keep posting on Instagram, straight from Kabati.\n*For your buyers:* they find your pieces in their size, with prices shown and sold pieces marked. Fewer “is this available?” and “price?” DMs for you.\n\nListing is free'+(S2.proUntil?', and you get Kabati Pro free until '+plDate(S2.proUntil):'')+'.\nJoin here: '+link+'\n\n'+(S2.listMode?'Use the Gmail you’ll sign in with. I’ll let you know as soon as you can sign in.':'Sign in with Google, then open your shop. It takes about 5 minutes.');}
 function plaStep(r){var c=r.step.who==='kabati'?'#B4532A':r.step.who==='seller'?'var(--ink)':'#1F7A4D';var since=r.step.since||r.opened;
  return '<span class="small" style="font-weight:800;color:'+c+'">'+(r.step.who==='kabati'?'🟠 ':r.step.who==='seller'?'⏳ ':'✅ ')+esc(r.step.t)+'</span>'+(r.step.who?'<span class="tiny muted"> · '+esc(ago(since))+'</span>':'');}
 function adminPilot(){if(!PILA.d){plaLoad();return '<main class="wrap" style="margin-top:12px"><p class="small muted">Loading…</p></main>';}
@@ -104,7 +108,8 @@ function plaSettings(D){var cb=function(k,t,sub){return '<label class="row" styl
   +'<div><label class="lbl">Pilot WhatsApp group link (optional)</label>'+plInput('sWa','https://chat.whatsapp.com/…','url')+'<p class="tiny muted" style="margin:4px 0 0">Shown on the Send feedback screen to people who are signed in.</p></div>'
   +'<div><label class="lbl">Gift Pro to invited shops until (optional)</label><input type="date" data-pl="sPro" value="'+esc(PIL.f.sPro||'')+'" style="font-size:16px;border:2px solid var(--ink);border-radius:12px;padding:10px;background:var(--card);color:var(--ink)"><p class="tiny muted" style="margin:4px 0 0;line-height:1.5">A shop opened with an invite gets Pro free until this date, straight away. Empty = no gift. Also written in the invite message.</p></div>'
   +'<button class="pill dark" data-a="plaSave">Save</button></div>'
-  +'<div class="card stack" style="gap:6px"><p class="small" style="margin:0;font-weight:800">7pm summary</p><p class="tiny muted" style="margin:0;line-height:1.5">Every evening at 7pm Kabati sends this phone a short summary (turn on alerts on this phone to get it). You can also make one now.</p><button class="pill sm" style="align-self:flex-start" data-a="plaSummary">Make summary now</button></div>';}
+  +'<div class="card stack" style="gap:6px"><p class="small" style="margin:0;font-weight:800">7pm summary</p><p class="tiny muted" style="margin:0;line-height:1.5">Every evening at 7pm Kabati sends this phone a short summary (turn on alerts on this phone to get it). You can also make one now.</p><button class="pill sm" style="align-self:flex-start" data-a="plaSummary">Make summary now</button></div>'
+  +'<div class="card stack" style="gap:6px"><p class="small" style="margin:0;font-weight:800">Sellers’ weekly round-up</p><p class="tiny muted" style="margin:0;line-height:1.5">Every Sunday at 7pm each shop gets its week in the app and on their phone: pieces added, sold, money paid to them, and orders waiting. Shops with nothing to report get nothing.</p><button class="pill sm" style="align-self:flex-start" data-a="plaWeekly">Send it now</button></div>';}
 
 function installPilot(){
  var q=new URLSearchParams(location.search),pc=q.get('pilot'),ad=q.get('admin');
@@ -143,6 +148,7 @@ function installPilot(){
  A.plaFbDone=function(v){PILA.d.feedback=PILA.d.feedback.filter(function(f){return String(f.id)!==String(v);});render();plaPost({do:'fbDone',id:Number(v)}).catch(function(e){say(e.message);});};
  A.plaSave=function(){plaPost({do:'settings',settings:{gate:!!PIL.f.sGate,listMode:!!PIL.f.sList,notice:!!PIL.f.sNotice,waGroup:PIL.f.sWa||'',proUntil:PIL.f.sPro||''}}).then(function(d){PILA.d.settings=d.settings;ME.pilot.notice=d.settings.notice;ME.pilot.listMode=d.settings.listMode;ME.pilot.gate=d.settings.gate;ME.pilot.waGroup=d.settings.waGroup;render();say('Saved.');}).catch(function(e){say(e.message);});};
  A.plaGift=function(){var u=PIL.f.gift||PILA.d.settings.proUntil||'';if(!u){say('Pick an end date.');return;}plaPost({do:'giftPilot',until:u}).then(function(d){say(d.n?'Gifted Pro to '+d.n+(d.n===1?' shop.':' shops.'):'Nothing to gift.');PILA.d=null;render();}).catch(function(e){say(e.message);});};
+ A.plaWeekly=function(){plaPost({do:'weekly'}).then(function(d){say(d.sent===1?'Sent to 1 shop.':'Sent to '+d.sent+' shops.');}).catch(function(e){say(e.message);});};
  A.plaSummary=function(){plaPost({do:'summary'}).then(function(d){PILA.d.summary=d.summary;render();say('Summary made.');}).catch(function(e){say(e.message);});};
 }
 function pilotBoot(){

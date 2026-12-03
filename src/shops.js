@@ -89,6 +89,7 @@ function itemOut(row) {
     tone: d.tone || '#D8CDBE',
     photos,
     status: row.status,
+    soldAt: row.status === 'sold' ? d.soldAt || null : null,
     created: row.created_at,
   };
 }

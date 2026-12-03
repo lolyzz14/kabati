@@ -43,7 +43,7 @@ rep(" if(S.sheet==='stillCheck'){", r""" if(S.sheet==='invite')h+=inviteSheet();
  if(S.sheet==='igsave')h+=igSheet();
  if(S.sheet==='baleForm'&&BALED)h+=baleFormSheet();
  if(S.sheet==='welcome'){var wo=function(v,ic,t,sub){return '<button data-a="welcomeGo" data-v="'+v+'" style="display:flex;gap:14px;align-items:center;width:100%;text-align:left;border:2px solid var(--ink);background:var(--card);color:var(--ink);border-radius:16px;padding:16px;margin-top:10px"><span style="font-size:30px">'+ic+'</span><span><strong style="display:block;font-size:17px">'+t+'</strong><span class="small muted">'+sub+'</span></span></button>';};
-  h+='<p class="serif" style="margin:0 44px 6px 0;font-size:26px;font-weight:800;line-height:1.2">Welcome to Kabati</p><p class="small" style="margin:0;line-height:1.6">You’re in. You can shop on Kabati, and you can also sell here. What would you like to do first?</p>'+wo('buyer','🛍️','Shop','Find pieces from Kenyan shops, in your size.')+wo('seller','🏷️','Sell','Open your shop for free and add your pieces.')+'<p class="tiny muted" style="margin:14px 0 0;line-height:1.5">You can switch between shopping and selling any time from the ⋯ menu at the top.</p>';
+  h+='<p class="serif" style="margin:0 44px 6px 0;font-size:26px;font-weight:800;line-height:1.2">Welcome to Kabati</p><p class="small" style="margin:0;line-height:1.6">You’re in. You can shop on Kabati, and you can also sell here. What would you like to do first?</p>'+wo('buyer','🛍️','Shop','Find pieces from Kenyan Instagram shops, in your size.')+wo('seller','🏷️','Sell','Your Instagram shop, organised. Free to open.')+'<p class="tiny muted" style="margin:14px 0 0;line-height:1.5">You can switch between shopping and selling any time from the ⋯ menu at the top.</p>';
  }
  if(S.sheet==='signin'){var G=ME.signIn||{};
   h+='<p class="h2" style="margin:0 44px 4px 0">Sign in to Kabati</p><p class="small muted" style="margin:0 0 14px">No password needed.</p>';
@@ -127,10 +127,10 @@ function learnPlace(typed,pk){if(!ME.user||!pk||pk.k==='c')return;fetch('/api/pl
 function loadFeed(){return api('/api/feed').then(function(d){applyFeed(d);render();}).catch(function(){REALOK=true;render();});}
 function loadMine(){if(!ME.user){MY=null;MYLOADED=true;S.stock=[];return Promise.resolve();}return api('/api/myshop').then(function(d){applyMine(d);return loadFeed();}).catch(function(){MYLOADED=true;render();});}
 function shrinkBlob(src,max,q,cb){var im=new Image();im.onload=function(){var sc=Math.min(1,max/Math.max(im.width,im.height));var cv=document.createElement('canvas');cv.width=Math.round(im.width*sc);cv.height=Math.round(im.height*sc);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);cv.toBlob(function(b){cb(b);},'image/jpeg',q);};im.onerror=function(){cb(null);};im.src=src;}
-function realSave(){var F=S.addF;var list=F.list.slice();var n=list.length;var done=0,failed=0;S.addF=null;render();window.scrollTo(0,0);say('Saving '+n+(n===1?' piece':' pieces')+'…');
+function realSave(){var F=S.addF;var list=F.list.slice();var n=list.length;var done=0,failed=0,smj=[];S.addF=null;render();window.scrollTo(0,0);say('Saving '+n+(n===1?' piece':' pieces')+'…');
  var chain=Promise.resolve();
- list.forEach(function(k,j){chain=chain.then(function(){if(n>1)say('Uploading piece '+(j+1)+' of '+n+'…');return Promise.all((k.imgs||[]).map(function(src,j){return uploadCropped(src,(k.crop||[])[j]);}));}).then(function(urls){return api('/api/items',{method:'POST',body:{name:(k.name||'').trim()||suggestName(k),price:k.price,cat:k.cat,sub:k.sub,size:k.size,cond:k.cond,tone:k.tone,photos:urls,bale:F.bale!==undefined?F.bale:(BALES.current||null)}});}).then(function(d){done++;S.stock.unshift(realStock(d.item));render();}).catch(function(e){failed++;say(e.message);});});
- chain.then(function(){BALES.state='';return loadMine();}).then(function(){say(done+(done===1?' piece':' pieces')+' saved and live on Kabati'+(failed?'. '+failed+' didn’t save, so try those again':'')+'.');});}
+ list.forEach(function(k,j){chain=chain.then(function(){if(n>1)say('Uploading piece '+(j+1)+' of '+n+'…');return Promise.all((k.imgs||[]).map(function(src,j){return uploadCropped(src,(k.crop||[])[j]);}));}).then(function(urls){return api('/api/items',{method:'POST',body:{name:(k.name||'').trim()||suggestName(k),price:k.price,cat:k.cat,sub:k.sub,size:k.size,cond:k.cond,tone:k.tone,photos:urls,bale:F.bale!==undefined?F.bale:(BALES.current||null)}});}).then(function(d){done++;S.stock.unshift(realStock(d.item));smj.push('r'+d.item.rid);render();}).catch(function(e){failed++;say(e.message);});});
+ chain.then(function(){BALES.state='';return loadMine();}).then(function(){if(smj.length)SM.just={sids:smj};render();say(done+(done===1?' piece':' pieces')+' saved and live on Kabati'+(failed?'. '+failed+' didn’t save, so try those again':'')+'.'+(done?' Ready to post on Instagram: see Home.':''));});}
 function upload(blob){return api('/api/photos',{method:'POST',headers:{'content-type':blob.type||'image/jpeg'},body:blob}).then(function(d){return d.url;});}
 function uploadSrc(src){if(/^\/photos\//.test(src))return Promise.resolve(src);var b=FULL[src];if(b)return upload(b);return new Promise(function(res){shrinkBlob(src,1600,0.85,res);}).then(function(bl){if(!bl)throw new Error('A photo couldn’t be read.');return upload(bl);});}
 var S;
@@ -152,11 +152,11 @@ rep(" wkOpen:function(){", r"""
 rep("else if(k==='siEmail')", "else if(k.indexOf('shopD.')===0){SHOPDRAFT[k.slice(6)]=el.value;if(k==='shopD.city')SHOPDRAFT.pick=null;}else if(k==='spDraft.city'&&S.spDraft){S.spDraft.city=el.value;S.spDraft.pick=null;}else if(k==='inv.ig'){INV.ig=el.value;}else if(k==='help.q'){HELP.q=el.value;HELP.open=-1;}else if(k==='help.ask'){HELP.ask=el.value;}else if(k.indexOf('spDraft.')===0&&S.spDraft){S.spDraft[k.slice(8)]=el.value;}else if(k.indexOf('bale.')===0&&BALED){BALED[k.slice(5)]=el.value;}else if(k.indexOf('tpl.')===0){TPL[k.slice(4)]=el.value;if(k==='tpl.pay'){try{localStorage.setItem('kb_pay',el.value);}catch(e){}}}else if(k==='siEmail')")
 # seller side: sign in first, then open a shop
 rep("function sellerView(){\n if(S.asHelper&&!isPro())S.asHelper=null;", r"""function openShopView(){var D=SHOPDRAFT;var h=topBar('for sellers');var bk=ME.user&&MYLOADED&&D.kind?'data-a="shopKind" data-v=""':'data-a="setMode" data-v="buyer"';h+='<main class="wrap stack" style="margin-top:10px;gap:14px"><button class="link" style="align-self:flex-start" '+bk+'>← Back</button>';
- if(!ME.user)return h+'<h1 class="h1">Sell on Kabati</h1><p class="small muted" style="margin:0;line-height:1.6">Sign in to open your shop. It’s free.</p><button class="pill dark" style="min-height:52px" data-a="signInOpen">Sign in</button></main>';
+ if(!ME.user)return h+'<h1 class="h1">Sell on Kabati</h1>'+smPoints()+'<p class="small muted" style="margin:0;line-height:1.6">Sign in to open your shop. It’s free.</p><button class="pill dark" style="min-height:52px" data-a="signInOpen">Sign in</button></main>';
  if(!MYLOADED)return h+'<p class="small muted">Loading your shop…</p></main>';h+=openStepsBar();
  var inp=function(id,k,ph,type){return '<input id="'+id+'" type="'+(type||'text')+'" data-in="shopD.'+k+'" value="'+esc(D[k]||'')+'" placeholder="'+ph+'" style="width:100%;box-sizing:border-box;font-size:16px;border:2px solid var(--ink);border-radius:12px;padding:12px;background:var(--card);color:var(--ink)">';};
  var opt=function(v,t,sub,ic){return '<button data-a="shopKind" data-v="'+v+'" style="display:flex;gap:14px;align-items:center;width:100%;text-align:left;border:2px solid var(--ink);background:var(--card);color:var(--ink);border-radius:16px;padding:16px"><span style="font-size:30px">'+ic+'</span><span><strong style="display:block;font-size:17px">'+t+'</strong><span class="small muted">'+sub+'</span></span></button>';};
- if(!D.kind)return h+'<div><h1 class="h1">Open your shop</h1><p class="serif" style="margin:14px 0 0;font-size:24px;font-weight:800;line-height:1.25;color:var(--ink)">Where do you sell?</p></div>'+opt('online','I only sell online','Buyers order from you, and you send or deliver.','📱')+opt('stall','I also have a shop or stall','Buyers can order online, or visit you at a market, mall or street.','🏪')+'</main>';
+ if(!D.kind)return h+'<div><h1 class="h1">Open your shop</h1>'+smPoints()+'<p class="serif" style="margin:14px 0 0;font-size:24px;font-weight:800;line-height:1.25;color:var(--ink)">Where do you sell?</p></div>'+opt('online','I only sell online','Buyers order from you, and you send or deliver.','📱')+opt('stall','I also have a shop or stall','Buyers can order online, or visit you at a market, mall or street.','🏪')+'</main>';
  var stall=D.kind==='stall';
  h+='<div><h1 class="h1">Open your shop</h1><p class="small muted" style="margin:4px 0 0;line-height:1.6">'+(stall?'🏪 Online, and buyers can visit your shop':'📱 Online only')+' · <button class="link tiny" style="padding:0" data-a="shopKind" data-v="">Change</button></p></div>';
  h+='<div class="stack" style="gap:6px"><label class="lbl" for="shn" style="margin:0">Shop name</label>'+inp('shn','name','e.g. Mtumba Queen')+'</div>';
@@ -216,13 +216,15 @@ function realSellerHome(){if(!ORD.sell&&!ORD.sBusy&&MY){ORD.sBusy=true;setTimeou
  var h='<main class="wrap stack" style="margin-top:6px;gap:16px">';
  h+='<button data-a="spOpen" style="display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1.5px solid var(--line);background:var(--card);border-radius:16px;padding:12px 14px;color:var(--ink)">'+shopLogo('mtumba_queen',48)+'<span style="flex:1;min-width:0"><strong style="display:block">'+esc(MY.name||MY.handle)+'</strong><span class="tiny muted">'+esc(MY.handle)+' · 📍 '+esc(placeTxt('mtumba_queen'))+' · 🚚 '+esc(daysTxt(SP.days))+'</span></span><span class="small" style="font-weight:700">Edit ›</span></button>';
  h+=readyCard();
+ h+=justCard();
+ if(smReady())h+=todayCard();
  h+=realConfirmCards();
  h+=baleHomeCard();
  h+='<button class="pill dark" style="min-height:56px;font-size:16px" data-a="stockAdd">＋ Add new pieces</button>';
- h+='<div class="row" style="gap:10px;flex-wrap:nowrap"><button data-a="sNav" data-v="stock" class="card" style="flex:1;text-align:left;border:1.5px solid var(--line);color:var(--ink)"><span class="serif" style="display:block;font-size:30px;font-weight:800">'+live.length+'</span><span class="small muted">live on Kabati</span></button><button data-a="sNav" data-v="stock" class="card" style="flex:1;text-align:left;border:1.5px solid var(--line);color:var(--ink)"><span class="serif" style="display:block;font-size:30px;font-weight:800">'+sold.length+'</span><span class="small muted">sold</span></button></div>';
+ if(!smReady())h+='<div class="row" style="gap:10px;flex-wrap:nowrap"><button data-a="sNav" data-v="stock" class="card" style="flex:1;text-align:left;border:1.5px solid var(--line);color:var(--ink)"><span class="serif" style="display:block;font-size:30px;font-weight:800">'+live.length+'</span><span class="small muted">live on Kabati</span></button><button data-a="sNav" data-v="stock" class="card" style="flex:1;text-align:left;border:1.5px solid var(--line);color:var(--ink)"><span class="serif" style="display:block;font-size:30px;font-weight:800">'+sold.length+'</span><span class="small muted">sold</span></button></div>';
  if(live.length)h+='<div class="card stack" style="gap:8px"><div class="row" style="justify-content:space-between"><strong>Your latest pieces</strong><button class="link tiny" data-a="sNav" data-v="stock">See all ›</button></div><div class="row" style="gap:8px;flex-wrap:nowrap;overflow-x:auto">'+live.slice(0,8).map(function(k){return '<span style="flex-shrink:0;text-align:center;width:72px">'+sthumb(k,72)+'<span class="tiny" style="display:block;margin-top:4px">KSh '+fmt(k.price)+'</span></span>';}).join('')+'</div></div>';
  else h+='<div class="card"><p class="small" style="margin:0;line-height:1.6"><strong>No pieces yet.</strong> Tap <strong>Add new pieces</strong>: take photos, choose the size, price and condition, and they go live on Kabati straight away.</p></div>';
- h+='<div class="board stack" style="gap:8px"><p class="small soft" style="margin:0">Link for your Instagram bio</p><p style="margin:0;font-weight:800;font-size:16px;word-break:break-all">'+esc(shopLink())+'</p><button class="pill sm" style="align-self:flex-start;background:#fff;color:#1A1410;border-color:#fff" data-a="copyShopLink">Copy link</button></div>';
+ h+=bioBox();
  h+='<button data-a="tplOpen" class="card row" style="gap:12px;align-items:center;width:100%;text-align:left;border:1.5px solid var(--line);color:var(--ink)"><span style="font-size:26px">🧾</span><span style="flex:1"><strong style="display:block">Sold on Instagram or WhatsApp?</strong><span class="small muted">Make an invoice, payment note, on-its-way message or thank-you card for their DMs.</span></span><span style="font-weight:800">›</span></button>';
  h+='<div class="card stack" style="gap:8px"><p style="margin:0;font-weight:800">📣 Tell your Instagram followers</p><p class="small muted" style="margin:0;line-height:1.5">Post this on your story or as a caption, and put your Kabati link in your bio. Then your buyers know which Kabati page is really you.</p><p class="small" style="margin:0;line-height:1.6;white-space:pre-line;background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px">'+esc(igInvite())+'</p><div class="row" style="gap:8px"><button class="pill sm dark" data-a="inviteShare">Share</button><button class="pill sm" data-a="inviteCopy">Copy</button></div></div>';
  h+='<button class="link" style="align-self:center" data-a="helpOpen">❓ Need help? See Help &amp; questions</button>';
@@ -231,7 +233,7 @@ function realSellerHome(){if(!ORD.sell&&!ORD.sBusy&&MY){ORD.sBusy=true;setTimeou
 function openShopView(){""")
 rep(" placePick:function(v){", r""" copyIgCode:function(){shareText(MY&&MY.igCode||'','Code copied. Paste it in your Instagram bio.');},
  igReady:function(){api('/api/myshop/ig-ready',{method:'POST',body:{}}).then(function(d){MY=d.shop;render();say('Thanks. We’ll check within 24 hours. Keep the code in your bio until you see ✓.');}).catch(function(e){say(e.message||'Try again.');});},
- copyShopLink:function(){shareText('https://'+shopLink(),'Link copied. Paste it in your Instagram bio.');},
+ copyShopLink:function(){S.linkShared=1;render();shareText('https://'+shopLink(),'Link copied. Paste it in your Instagram bio.');},
  placePick:function(v){""")
 rep("function applyFeed(d){", "var PENDSHOP=(new URLSearchParams(location.search)).get('shop');\nfunction applyFeed(d){")
 rep("d.items.forEach(function(it){if(it.shop!==myKey&&SHOPS[it.shop])ITEMS.push(realPiece(it));});REALOK=true;}",
@@ -370,7 +372,7 @@ rep("function addFlow(){\n var F=S.addF;", "function addFlow(){\n var F=S.addF;i
 rep("""<label for="spa" class="pill" style="cursor:pointer">Many pieces, one photo each</label>""", """'+(REAL?'<label for="spb" class="pill" style="cursor:pointer;border:2px solid var(--ink)">📚 A batch of photos (up to 50), sorted into pieces</label><input id="spb" type="file" accept="image/*" multiple data-file="stockBatch" style="position:absolute;width:1px;height:1px;opacity:0">':'')+'<label for="spa" class="pill" style="cursor:pointer">Many pieces, one photo each</label>""")
 rep("""data-a="addStep" data-v="details">Next: sizes and prices ('+F.list.length+')</button>';}""", """data-a="addStep" data-v="'+(REAL?'crop':'details')+'">'+(REAL?'Next: check the crop':'Next: sizes and prices')+' ('+F.list.length+')</button>';}""")
 rep("readStockPhotos(kind==='stockNew'?", "if(kind==='stockBatch'){readBatch(el.files);el.value='';return;}readStockPhotos(kind==='stockNew'?")
-rep("""(k.status==='sold'?'':'<button class="pill sm" data-a="stockSold" data-v="'+k.sid+'">Mark sold</button>')""", """(k.status==='sold'?'':(REAL&&k.rid?'<button class="pill sm" data-a="igPrep" data-v="'+k.sid+'">📸 Save for Instagram</button>':'')+'<button class="pill sm" data-a="stockSold" data-v="'+k.sid+'">Mark sold</button>')""")
+rep("""(k.status==='sold'?'':'<button class="pill sm" data-a="stockSold" data-v="'+k.sid+'">Mark sold</button>')""", """(k.status==='sold'?'':(REAL&&k.rid?'<button class="pill sm" data-a="igPrep" data-v="'+k.sid+'">📸 Post on Instagram</button>':'')+'<button class="pill sm" data-a="stockSold" data-v="'+k.sid+'">Mark sold</button>')""")
 rep("function rqById(id){return S.preqs.filter(function(r){return r.id===id;})[0];}", "function rqById(id){return S.preqs.filter(function(r){return r.id===id;})[0]||(REAL?RQX.filter(function(r){return r.id===id;})[0]:undefined);}")
 rep("function popt(id){return S.pay.opts", "function popt(id){var PP=(REAL&&PAYCTX)||S.pay;return PP.opts.filter(function(o){return o.id===id;})[0]||PP.opts[0];return S.pay.opts")
 rep("function payWhere(){return ({till:'Till',pochi:'Pochi la Biashara',phone:'M-Pesa number'})[S.pay.kind]+' '+S.pay.num+' · '+S.pay.name;}", "function payWhere(){var PP=(REAL&&PAYCTX)||S.pay;return ({till:'Till',pochi:'Pochi la Biashara',phone:'M-Pesa number',paybill:'Paybill'})[PP.kind]+' '+PP.num+(PP.acc?' · account '+PP.acc:'')+' · '+PP.name;}")
@@ -398,7 +400,7 @@ s=s[:_m.end()]+'if(REAL)return ordSend(v);'+s[_m.end():]
 import re as _r2
 _m=_r2.search(r"\n rqPaid:function\(([^)]*)\)\{", s)
 assert _m, "rqPaid"
-s=s[:_m.end()]+"if(REAL){var rr=rqById(v);return ordCall('/api/reqs/'+rr.sid+'/paid',{},rr.podAll?'Order accepted. '+rr.buyer+' pays when your rider arrives.':'Payment confirmed. Pieces marked sold, and '+rr.buyer+' can now track the order.',function(){loadMine();});}"+s[_m.end():]
+s=s[:_m.end()]+"if(REAL){var rr=rqById(v);return ordCall('/api/reqs/'+rr.sid+'/paid',{},rr.podAll?'Order accepted. '+rr.buyer+' pays when your rider arrives.':'Payment confirmed. Pieces marked sold everywhere, and the order is in your Orders list. '+rr.buyer+' can now track it.',function(){loadMine();});}"+s[_m.end():]
 import re as _r2
 _m=_r2.search(r"\n rqCancel:function\(([^)]*)\)\{", s)
 assert _m, "rqCancel"
@@ -414,7 +416,7 @@ s=s[:_m.end()]+"if(REAL){var rr=rqById(v);return ordCall('/api/reqs/'+rr.sid+'/c
 import re as _r2
 _m=_r2.search(r"\n sStep:function\(([^)]*)\)\{", s)
 assert _m, "sStep"
-s=s[:_m.end()]+"if(REAL){var pp=v.split('|');return ordCall('/api/orders/'+numId(pp[0])+'/step',{status:pp[1]},{packing:'Marked “Getting it ready”. The buyer has been told.',delivered:'Marked delivered. We’ll ask the buyer to confirm.',done:'Complete.'}[pp[1]]||'Updated.');}"+s[_m.end():]
+s=s[:_m.end()]+"if(REAL){var pp=v.split('|');return ordCall('/api/orders/'+numId(pp[0])+'/step',{status:pp[1]},{packing:'Marked “Getting it ready”. The buyer has been told.',delivered:'Marked delivered. We’ll ask the buyer to confirm, then your shop numbers update.',done:'Complete.'}[pp[1]]||'Updated.');}"+s[_m.end():]
 import re as _r2
 _m=_r2.search(r"\n sSend:function\(([^)]*)\)\{", s)
 assert _m, "sSend"
@@ -430,7 +432,7 @@ s=s[:_m.end()]+"if(REAL)return ordCall('/api/orders/'+numId(v)+'/step',{codeOn:t
 import re as _r2
 _m=_r2.search(r"\n sCode:function\(([^)]*)\)\{", s)
 assert _m, "sCode"
-s=s[:_m.end()]+"if(REAL){var tt=String(S['dc_'+v]||'').replace(/\\D/g,'');if(tt.length!==4){say('Type the 4-digit code the buyer gives you.');return;}S['dc_'+v]='';return ordCall('/api/orders/'+numId(v)+'/code',{code:tt},'Code matches ✓ Delivered and complete. The buyer has been told.');}"+s[_m.end():]
+s=s[:_m.end()]+"if(REAL){var tt=String(S['dc_'+v]||'').replace(/\\D/g,'');if(tt.length!==4){say('Type the 4-digit code the buyer gives you.');return;}S['dc_'+v]='';return ordCall('/api/orders/'+numId(v)+'/code',{code:tt},'Code matches ✓ Delivered and complete. The buyer has been told, and your shop numbers are updated.');}"+s[_m.end():]
 import re as _r2
 _m=_r2.search(r"\n codeHave:function\(([^)]*)\)\{", s)
 assert _m, "codeHave"
@@ -510,8 +512,13 @@ rep(" h+=RC?adminChecks():REAL&&S.aView==='errors'?adminErrors():", " h+=RC?admi
 rep("""<p class="small muted" style="margin:0 0 14px">No password needed.</p>';""", """<p class="small muted" style="margin:0 0 14px">No password needed.</p>'+pilotSignNote();""")
 rep("""data-a="delOpen">Delete my account</button></p>'""", """data-a="delOpen">Delete my account</button></p><button class="pill" style="width:calc(100% - 44px);margin:0 0 12px" data-a="fbOpen">💬 Send feedback</button>'""")
 rep("installTrust();installPlans();installRider();installErrors();", "installTrust();installPlans();installRider();installErrors();installPilot();")
+# ---- Stage 7d: Seller message (see tools/parts/seller.js; Join page and invite in parts/pilot.js)
+rep("installErrors();installPilot();", "installErrors();installPilot();installSeller();")
+rep("S.stock.forEach(function(k){if(k.sid===v)k.status='sold';});say('Marked sold. It shows as SOLD on Kabati.');", "S.stock.forEach(function(k){if(k.sid===v){k.status='sold';k.soldAt=Date.now();}});say('Marked sold everywhere on Kabati. Buyers who saved it will be told.');")
+rep("status:it.status==='sold'?'sold':'posted',made:it.created,", "status:it.status==='sold'?'sold':'posted',soldAt:it.soldAt||0,made:it.created,")
+rep("(n.type==='pro'?'<button", "(n.type==='weekly'?'<button class=\"link tiny\" style=\"padding:0;margin-top:2px\" data-a=\"smHome\">See your shop</button>':n.type==='pro'?'<button")
 assert s.count('ERRORSJS_HERE')==1
-s=s.replace('ERRORSJS_HERE', open('tools/parts/errors.js').read()+'\n'+open('tools/parts/pilot.js').read())
+s=s.replace('ERRORSJS_HERE', open('tools/parts/errors.js').read()+'\n'+open('tools/parts/pilot.js').read()+'\n'+open('tools/parts/seller.js').read())
 pl=open('./src/places.js').read().replace('export const ','var ')
 assert 'var COUNTIES' in pl and 'var PLACES' in pl
 s=s.replace('var PLACESJS=PLACESJS_HERE;', pl)

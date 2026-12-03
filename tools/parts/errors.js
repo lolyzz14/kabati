@@ -76,7 +76,7 @@ function installErrors(){
  var _rt=realText;realText=function(h){return smallPics(_rt(h));};
  var _sv=sheetView;sheetView=function(){return smallPics(_sv());};
  // Test hook, only on a computer running Kabati locally (never on the live site).
- if(location.hostname==='localhost')window.__kb={api:function(){return api.apply(null,arguments);},say:function(m){say(m);},upload:function(b){return upload(b);},S:function(){return S;},render:function(){render();}};
+ if(location.hostname==='localhost')window.__kb={api:function(){return api.apply(null,arguments);},say:function(m){say(m);},upload:function(b){return upload(b);},S:function(){return S;},render:function(){render();},ev:function(c){return eval(c);}};
  // Admin → Errors
  A.errRefresh=function(){ERRS.list=null;render();};
  A.errMore=function(v){ERRS.open[v]=!ERRS.open[v];render();};
