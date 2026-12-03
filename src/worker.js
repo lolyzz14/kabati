@@ -61,8 +61,9 @@ export default {
       console.error(name, err && err.stack || err);
       return logError(env, { kind: 'cron', where: name + ' (' + event.cron + ')', msg: String(err && err.message || err), detail: String(err && err.stack || '') });
     }));
-    // Every 15 minutes: only the Pro payment-code check.
-    if (event.cron === '*/15 * * * *') { job('Pro payment-code check', planSweep(env)); return; }
+    // Every 15 minutes: the Pro payment-code check, and the trust checks (Stage 7c: moved here from feed loads, so a
+    // buyer's feed never waits for them; they still run at most every 10 minutes, and at once after anything is marked dirty).
+    if (event.cron === '*/15 * * * *') { job('Pro payment-code check', planSweep(env)); job('Trust checks', refreshTrust(env)); return; }
     job('Alert round-ups', sendRoundups(env, event.cron === '0 4 * * *' ? 'morning' : 'evening'));
     job('Trust checks', refreshTrust(env, true));
     job('Pro reminders', planReminders(env));
@@ -74,14 +75,22 @@ export default {
 
 // ---------- database setup (runs once per server instance) ----------
 let migrated = false;
+// Stage 7c: the full table check (60+ statements) runs only when the schema has changed since it last ran,
+// not on every new server instance: one small read instead.
+const SCHEMA_V = (() => { let h = 5381; const t = SCHEMA + ADD_COLUMNS.join(';'); for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return 'v' + h.toString(36) + '.' + t.length; })();
 async function migrate(env) {
   if (migrated) return;
+  try {
+    const r = await env.DB.prepare("SELECT value FROM config WHERE key = 'schema_v'").first();
+    if (r && r.value === SCHEMA_V) { migrated = true; return; }
+  } catch (e) { /* no config table yet: first run */ }
   const stmts = SCHEMA.split(';').map(s => s.trim()).filter(Boolean).map(s => env.DB.prepare(s));
   await env.DB.batch(stmts);
   for (const sql of ADD_COLUMNS) {
     try { await env.DB.prepare(sql).run(); }
     catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }
   }
+  await env.DB.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('schema_v', ?)").bind(SCHEMA_V).run();
   migrated = true;
 }
 
@@ -320,7 +329,7 @@ async function api(request, env, url, ctx) {
   const trustRes = await trustRoutes(request, env, url, { currentUser, json, wait, myShop, isAdmin: u => !!u && adminEmails(env).includes(u.email) }); if (trustRes) return trustRes;
   const riderRes = await riderRoutes(request, env, url, { currentUser, json, wait, myShop }); if (riderRes) return riderRes;
   const orderRes = await orderRoutes(request, env, url, { currentUser, json, wait, myShop, onFree, isAdmin: u => !!u && adminEmails(env).includes(u.email) }); if (orderRes) return orderRes;
-  if (url.pathname === '/api/feed') { await sweepHolds(env, wait, onFree); await refreshTrust(env); }
+  if (url.pathname === '/api/feed') await sweepHolds(env, wait, onFree);
   const baleRes = await baleRoutes(request, env, url, { currentUser, json, myShop }); if (baleRes) return baleRes;
   const shopRes = await shopRoutes(request, env, url, { currentUser, json, wait, isAdmin: u => !!u && adminEmails(env).includes(u.email) });
   if (shopRes) return shopRes;

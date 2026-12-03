@@ -1,5 +1,5 @@
 # Stage 5 API test: complaints, ratings, "Already sold?", reports, admin decisions, health/verified data, ring check.
-# Run against: npx wrangler dev --local --var DEV_SHOW_CODES:1 --port 8787 (after rm -rf .wrangler/state)
+# Run against: npx wrangler dev --local --test-scheduled --var DEV_SHOW_CODES:1 --port 8787 (after rm -rf .wrangler/state)
 import subprocess, json
 from playwright.sync_api import sync_playwright
 BASE = 'http://localhost:8787'
@@ -14,6 +14,8 @@ def sql(q):
     r = subprocess.run(['npx', 'wrangler', 'd1', 'execute', 'DB', '--local', '--json', '--command', q], capture_output=True, text=True, cwd='.')
     try: return json.loads(r.stdout)[0]['results']
     except Exception: print('SQL ERR', r.stdout[-300:], r.stderr[-300:]); return []
+import urllib.request
+def tick(): urllib.request.urlopen(BASE + '/__scheduled?cron=*/15+*+*+*+*').read(); __import__('time').sleep(1.5)  # the 15-minute job now runs the trust checks (Stage 7c)
 ok = lambda c, msg: print(('PASS ' if c else 'FAIL ') + msg)
 
 with sync_playwright() as p:
@@ -82,7 +84,7 @@ with sync_playwright() as p:
     C = ad('/api/admin/trust/cases'); ok(any(x['badCases'] == 1 for x in C['cases'] if x['buyer'] == '@bee'), 'buyer history shows 1 rejected complaint')
 
     # --- feed trust numbers for Shop One
-    sql("DELETE FROM config WHERE key='trust_at'")
+    sql("DELETE FROM config WHERE key='trust_at'"); tick()
     F = b2('/api/feed'); t1 = [x for x in F['shops'] if x['key'] == k1][0]['trust']
     ok(t1['sales'] == 3 and t1['upheld'] == 1 and t1['n'] > 0 and 'health' not in t1 and 'ring' not in t1, 'public trust: %s' % json.dumps(t1))
     T = s1('/api/myshop/trust')['trust']; ok(T['health']['young'] and T['upheld'] == 1, 'seller health (young shop): %s' % json.dumps(T['health']))
@@ -100,7 +102,7 @@ with sync_playwright() as p:
     ok(s2('/api/myshop/trust')['trust']['stale'] == [], 'still available does not count as out of date')
     it2 = s2('/api/items', 'POST', {'name': 'Top', 'price': 500, 'cat': 'top', 'size': 10, 'cond': 'Good'})['item']
     b1('/api/items/%d/soldreport' % it2['id'], 'POST', {'why': 'The shop told me'})
-    sql("UPDATE sold_reports SET created_at = created_at - 5*86400000 WHERE item_rid = %d" % (it2['id'] - 100000)); sql("DELETE FROM config WHERE key='trust_at'")
+    sql("UPDATE sold_reports SET created_at = created_at - 5*86400000 WHERE item_rid = %d" % (it2['id'] - 100000)); sql("DELETE FROM config WHERE key='trust_at'"); tick()
     ok(not any(x['id'] == it2['id'] for x in b2('/api/feed')['items']), 'no answer in 24 working hours: hidden')
     T = s2('/api/myshop/trust')['trust']; ok(len(T['stale']) == 1 and T['noAns'].get(str(it2['id'])), 'counts as out of date: ' + T['stale'][0]['why'])
     s2('/api/myshop/sold/%d' % it2['id'], 'POST', {'ans': 'sold'}); ok(len(s2('/api/myshop/trust')['trust']['stale']) == 1, 'answering after no-answer does not count twice')
@@ -114,7 +116,7 @@ with sync_playwright() as p:
     # --- timers: 48 hours without a shop reply goes to Kabati
     o5, _ = order(s2, b2, '@cee', done=False, code=nc())
     b2('/api/orders/%d/case' % o5, 'POST', {'act': 'open', 'type': 'never'})
-    sql("UPDATE orders SET data = json_set(data, '$.case.dueAt', 1) WHERE id = %d" % o5); sql("DELETE FROM config WHERE key='trust_at'")
+    sql("UPDATE orders SET data = json_set(data, '$.case.dueAt', 1) WHERE id = %d" % o5); sql("DELETE FROM config WHERE key='trust_at'"); tick()
     b2('/api/feed'); bo = [o for o in b2('/api/orders')['orders'] if o['id'] == o5][0]; ok(bo['case']['status'] == 'kabati', 'no reply in 48h -> Kabati reviews')
 
     # --- ring: two shops with the same payout number, whose buyers only buy from each other

@@ -4,7 +4,7 @@ from playwright.sync_api import sync_playwright
 import urllib.request,os
 UA={'User-Agent':'Mozilla/5.0 (Linux; Android 14) Chrome/131 Mobile'}
 get=lambda u:urllib.request.urlopen(urllib.request.Request(u,headers=UA))
-L='https://kabati.19kabati88.workers.dev'
+L='https://kabati.co.ke'
 res=[]
 def ok(c,m): res.append(bool(c)); print(('PASS ' if c else 'FAIL ')+m)
 local=open('public/index.html',encoding='utf-8').read()

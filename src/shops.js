@@ -108,14 +108,18 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
   // Everything buyers can see: live and on-hold pieces, plus pieces sold in the last 3 days.
   if (p === '/api/feed' && m === 'GET') {
     const since = Date.now() - 3 * 864e5;
-    const rows = await env.DB.prepare(
-      `SELECT i.rowid AS rid, i.*, s.handle FROM items i JOIN shops s ON s.id = i.shop_id
-       WHERE i.status IN ('live','hold') OR (i.status = 'sold' AND COALESCE(i.updated_at, i.created_at) > ?)
-       ORDER BY i.created_at DESC LIMIT 1000`
-    ).bind(since).all();
+    // Stage 7c: two index lookups instead of one scan of every piece ever listed (removed and old sold pieces included).
+    const cols = 'SELECT i.rowid AS rid, i.*, s.handle FROM items i JOIN shops s ON s.id = i.shop_id';
+    const [live, sold] = await Promise.all([
+      env.DB.prepare(`${cols} WHERE i.status IN ('live','hold') ORDER BY i.created_at DESC LIMIT 1000`).all(),
+      env.DB.prepare(`${cols} WHERE i.status = 'sold' AND COALESCE(i.updated_at, i.created_at) > ? ORDER BY i.created_at DESC LIMIT 300`).bind(since).all(),
+    ]);
+    const rows = { results: live.results.concat(sold.results).sort((a, b) => b.created_at - a.created_at).slice(0, 1000) };
     const shopRows = await env.DB.prepare("SELECT * FROM shops WHERE json_extract(data, '$.deleted') IS NULL").all();
     const wants = {}, fol = {};
-    (await env.DB.prepare("SELECT item_id, COUNT(*) AS n FROM reacts WHERE kind = 'want' GROUP BY item_id").all()).results.forEach(r => { wants[r.item_id] = r.n; });
+    // Saves are counted only for the pieces being sent, not across the whole table.
+    const rids = JSON.stringify(rows.results.map(r => r.rid));
+    (await env.DB.prepare("SELECT item_id, COUNT(*) AS n FROM reacts WHERE kind = 'want' AND item_id IN (SELECT value FROM json_each(?)) GROUP BY item_id").bind(rids).all()).results.forEach(r => { wants[r.item_id] = r.n; });
     (await env.DB.prepare('SELECT shop_id, COUNT(*) AS n FROM follows GROUP BY shop_id').all()).results.forEach(r => { fol[r.shop_id] = r.n; });
     // Stage 5: hide pieces from shops paused for review, pieces two buyers say are sold (or the shop didn't answer
     // about), and, for shops at the worst "listings up to date" level, old pieces nobody checked this week.

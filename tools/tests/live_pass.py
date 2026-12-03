@@ -3,7 +3,7 @@
 # rider link errors, offline bar, Help, phone sizes, and speed (slow/fast 3G, 4x slower processor).
 import os, time
 from playwright.sync_api import sync_playwright
-L = 'https://kabati.19kabati88.workers.dev'
+L = 'https://kabati.co.ke'
 res = []
 def ok(c, m): res.append(bool(c)); print(('PASS ' if c else 'FAIL ') + m)
 PROXY = {'server': os.environ.get('HTTPS_PROXY') or os.environ.get('https_proxy')}
