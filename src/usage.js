@@ -42,7 +42,7 @@ export async function readUsage(env, now = Date.now()) {
     ask('Database size', 'x: d1StorageAdaptiveGroups(limit: 100, filter: { date_geq: $d, date_leq: $d }) { max { databaseSizeBytes } dimensions { databaseId } }'),
     ask('Queue', 'x: queueMessageOperationsAdaptiveGroups(limit: 1, filter: { datetime_geq: $s, datetime_leq: $e }) { count }'),
     ask('Photos', 'x: r2OperationsAdaptiveGroups(limit: 200, filter: { datetime_geq: $m, datetime_leq: $now }) { sum { requests } dimensions { actionType } }'),
-    ask('Photo storage', 'x: r2StorageAdaptiveGroups(limit: 1, filter: { datetime_geq: $s, datetime_leq: $e }, orderBy: [datetime_DESC]) { max { payloadSize metadataSize objectCount } }'),
+    ask('Photo storage', 'x: r2StorageAdaptiveGroups(limit: 1, filter: { datetime_geq: $s, datetime_leq: $e }) { max { payloadSize metadataSize objectCount } }'),
   ]);
   if (w) {
     const g = w[0] || { sum: {}, quantiles: {} };
