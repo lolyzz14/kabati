@@ -3,6 +3,7 @@
 // Data lives in D1 (binding DB). Photos live in R2 (binding PHOTOS).
 
 import { SCHEMA, ADD_COLUMNS } from './schema.js';
+import { pushGroup } from './push.js';
 import { shopRoutes, myShop } from './shops.js';
 import { baleRoutes } from './bales.js';
 import { buyerRoutes, sendRoundups, onFreeAgain } from './buyers.js';
@@ -51,6 +52,14 @@ export default {
       const u = await currentUser(request, env).catch(() => null);
       ctx.waitUntil(logError(env, { kind: 'server', where: request.method + ' ' + url.pathname, msg: String(err && err.message || err), detail: String(err && err.stack || ''), userId: u && u.id, phone: phoneLabel(request.headers.get('user-agent')) }));
       return json({ error: 'Something went wrong on our side. Please try again in a minute.' }, 500);
+    }
+  },
+  // Stage 7c: the kabati-alerts queue. Each message is one group of pushes; one message per run (max_batch_size 1).
+  async queue(batch, env) {
+    await migrate(env);
+    for (const m of batch.messages) {
+      try { await pushGroup(env, m.body); m.ack(); }
+      catch (err) { await logError(env, { kind: 'cron', where: 'Alert queue', msg: String(err && err.message || err), detail: String(err && err.stack || '') }).catch(() => {}); m.retry(); }
     }
   },
   // 7pm round-up and 7am catch-up (Nairobi time), from the cron triggers in wrangler.jsonc.

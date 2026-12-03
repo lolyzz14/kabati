@@ -11,6 +11,11 @@
   },
   "d1_databases": [{ "binding": "DB", "database_name": "kabati" }],
   "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "kabati-photos" }],
+  // Stage 7c: pushes from the timed jobs go out in groups through this queue (made in the dashboard, free plan).
+  "queues": {
+    "producers": [{ "binding": "ALERTS", "queue": "kabati-alerts" }],
+    "consumers": [{ "queue": "kabati-alerts", "max_batch_size": 1, "max_batch_timeout": 1, "max_retries": 3 }]
+  },
   "vars": {
     "ADMIN_EMAILS": "19kabati88@gmail.com"
   },

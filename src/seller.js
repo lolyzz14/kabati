@@ -2,6 +2,7 @@
 // Pieces added, sold and money paid to the shop in the last 7 days, plus what's waiting.
 // Shops with nothing to say are skipped, so nobody gets an empty push.
 import { note } from './buyers.js';
+import { pushLater } from './push.js';
 
 const DAY = 86400000;
 const fmt = n => Math.round(n).toLocaleString('en-US');
@@ -45,11 +46,13 @@ export async function weeklyNumbers(env, now = Date.now()) {
 
 export async function sellerWeekly(env, now = Date.now()) {
   let sent = 0;
+  const queue = []; // Stage 7c: the pushes go out through the queue, in groups
   for (const w of await weeklyNumbers(env, now)) {
     const text = weeklyText(w);
     if (!text) continue;
-    await note(env, w.owner, { type: 'weekly', text, instant: true, url: '/?seller=home', data: w });
+    await note(env, w.owner, { type: 'weekly', text, instant: true, url: '/?seller=home', data: w, queue });
     sent++;
   }
+  await pushLater(env, queue);
   return sent;
 }

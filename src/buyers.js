@@ -1,6 +1,6 @@
 // Buyer accounts: saves, follows, price alerts, sizes and saved searches, kept on the server,
 // and the alerts that come from them (in the app, and on the phone).
-import { pushTo, vapidKeys } from './push.js';
+import { pushTo, vapidKeys, pushLater } from './push.js';
 
 const DAY = 86400000;
 const ID_BASE = 100000;
@@ -31,7 +31,8 @@ export async function note(env, userId, n, wait) {
   const hold = instant && !n.force && p.quiet && isQuietTime(now);
   const r = await env.DB.prepare('INSERT INTO notes (user_id, type, shop, item, text, data, instant, pushed, seen, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)')
     .bind(userId, n.type, n.shop || '', n.item || null, n.text, JSON.stringify(n.data || {}), instant ? 1 : 0, instant && !hold ? 1 : 0, now).run();
-  if (instant && !hold) {
+  if (instant && !hold && n.queue) n.queue.push([userId, { title: 'Kabati', body: n.text, url: n.url || '/?alerts=1', tag: 'n' + r.meta.last_row_id }]);
+  else if (instant && !hold) {
     const job = pushTo(env, userId, { title: 'Kabati', body: n.text, url: n.url || (n.type === 'order' ? '/?orders=1' : '/?alerts=1'), tag: 'n' + r.meta.last_row_id });
     if (wait) wait(job); else await job;
   }
@@ -138,27 +139,35 @@ export async function itemCounts(env, rids) {
 // ---- The 7pm round-up and the 7am catch-up after quiet nights
 export async function sendRoundups(env, kind) {
   const now = Date.now();
+  // Stage 7c: one read and one write for everyone (not two per person), and the pushes go through the queue.
+  const markPushed = ids => ids.length ? env.DB.prepare('UPDATE notes SET pushed = 1 WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(ids)).run() : null;
+  const out = [], done = [];
   if (kind === 'morning') {
     const rows = (await env.DB.prepare('SELECT * FROM notes WHERE instant = 1 AND pushed = 0 AND seen = 0 ORDER BY created_at').all()).results;
     const by = {};
     rows.forEach(r => (by[r.user_id] = by[r.user_id] || []).push(r));
     for (const [uid, list] of Object.entries(by)) {
-      await pushTo(env, uid, { title: 'Kabati', body: list.length === 1 ? list[0].text : `${list.length} alerts while you slept. ${list[0].text}`, url: '/?alerts=1', tag: 'morning' });
-      await env.DB.prepare(`UPDATE notes SET pushed = 1 WHERE id IN (${list.map(() => '?').join(',')})`).bind(...list.map(r => r.id)).run();
+      out.push([uid, { title: 'Kabati', body: list.length === 1 ? list[0].text : `${list.length} alerts while you slept. ${list[0].text}`, url: '/?alerts=1', tag: 'morning' }]);
+      list.forEach(r => done.push(r.id));
     }
-    return;
+    await pushLater(env, out); await markPushed(done);
+    return out.length;
   }
   const rows = (await env.DB.prepare('SELECT * FROM notes WHERE instant = 0 AND pushed = 0 AND seen = 0 AND created_at > ? ORDER BY created_at DESC').bind(now - 2 * DAY).all()).results;
   const by = {};
   rows.forEach(r => (by[r.user_id] = by[r.user_id] || []).push(r));
+  const P = {};
+  if (rows.length) (await env.DB.prepare('SELECT user_id, data FROM buyer_prefs WHERE user_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(Object.keys(by))).all()).results.forEach(r => { P[r.user_id] = parse(r.data, {}); });
   for (const [uid, list] of Object.entries(by)) {
-    const p = await prefsOf(env, uid);
+    const p = P[uid] || {};
     if (p.quiet && isQuietTime(now)) continue;
-    await pushTo(env, uid, { title: 'Your Kabati round-up', body: list.length === 1 ? list[0].text : `${list.length} new things for you. ${list[0].text}`, url: '/?alerts=1', tag: 'roundup' });
-    await env.DB.prepare(`UPDATE notes SET pushed = 1 WHERE id IN (${list.map(() => '?').join(',')})`).bind(...list.map(r => r.id)).run();
+    out.push([uid, { title: 'Your Kabati round-up', body: list.length === 1 ? list[0].text : `${list.length} new things for you. ${list[0].text}`, url: '/?alerts=1', tag: 'roundup' }]);
+    list.forEach(r => done.push(r.id));
   }
+  await pushLater(env, out); await markPushed(done);
   // Seen or old ones never need pushing.
   await env.DB.prepare('UPDATE notes SET pushed = 1 WHERE pushed = 0 AND (seen = 1 OR created_at < ?)').bind(now - 2 * DAY).run();
+  return out.length;
 }
 
 // ---- Routes

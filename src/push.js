@@ -69,5 +69,22 @@ export async function pushTo(env, userId, msg) {
   return sent;
 }
 
+// Stage 7c: pushes from the timed jobs (7am, 7pm, Sunday) go through the kabati-alerts queue in groups of 15 people.
+// Each group is sent by its own short run, so no run passes the Free plan's 50 outside calls (one per phone),
+// however many people get alerts. Without the queue (it isn't set up), they are sent straight away as before.
+export const GROUP = 15;
+export async function pushLater(env, list) {
+  if (!list.length) return 0;
+  if (!env.ALERTS) { for (const [u, m] of list) await pushTo(env, u, m); return list.length; }
+  const msgs = [];
+  for (let i = 0; i < list.length; i += GROUP) msgs.push({ body: { p: list.slice(i, i + GROUP) } });
+  for (let i = 0; i < msgs.length; i += 100) await env.ALERTS.sendBatch(msgs.slice(i, i + 100));
+  return list.length;
+}
+// The queue's side: send one group.
+export async function pushGroup(env, body) {
+  for (const [u, m] of (body && body.p) || []) await pushTo(env, u, m);
+}
+
 // For tests: decrypt what encrypt() made, given the phone's private key.
 export const _test = { encrypt, b64u, unb64u, hkdf, concat };
