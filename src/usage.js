@@ -74,7 +74,9 @@ export async function readUsage(env, now = Date.now()) {
 // The line for the 7pm summary: only limits at 70% or more.
 export function usageWarning(u) {
   if (!u || !u.items) return '';
-  const hot = u.items.filter(x => x.pct >= WARN).sort((a, b) => b.pct - a.pct);
+  // Processing time is jumpy when there are few requests, so it only counts from 1,000 requests a day (Liz, 3 Dec 2026).
+  const req = (u.items.find(x => x.key === 'requests') || {}).used || 0;
+  const hot = u.items.filter(x => x.pct >= WARN && (x.key !== 'cpu' || req >= 1000)).sort((a, b) => b.pct - a.pct);
   if (!hot.length) return '';
   return '⚠️ Free plan: ' + hot.map(x => x.label.replace(/ \(.*\)$/, '').toLowerCase() + ' at ' + x.pct + '%').join(', ') + '. Time to look at the US$5 plan.';
 }
