@@ -547,6 +547,11 @@ s=s.replace('var WACC=WACC_HERE;', 'var WACC='+open('tools/data/countries.json')
 MOVE = "<script>if(location.hostname==='kabati.19kabati88.workers.dev')location.replace('https://kabati.co.ke'+location.pathname+location.search+location.hash)</script>"
 assert s.count('<head>') == 1
 s = s.replace('<head>', '<head>' + MOVE, 1)
+# Stage 7c: Cloudflare Web Analytics, added here instead of by Cloudflare (automatic adding re-compresses the page
+# more lightly, which undid the fully compressed page). The token is the site's public analytics key.
+CFWA = '''<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "2e838a64af9b4041b5cd305831e5e56b"}'></script>'''
+_eb = s.rfind('</body>'); assert _eb > s.rfind('</script>')
+s = s[:_eb] + CFWA + s[_eb:]
 open(dst, 'w').write(s)
 print('ok', len(s))
 # Stage 7c: remove the radio, load seller/admin screens later, and make the fully compressed page.
