@@ -161,7 +161,7 @@ with sync_playwright() as p:
     sid = sp.evaluate(EV, "S.stock.filter(function(k){return k.name==='Trimmed video top'})[0].sid")
     sp.evaluate(EV, "A.igPrep('%s')" % sid); sp.wait_for_timeout(2500)
     t = sp.locator('.sheet').inner_text()
-    ok('This piece has a 0:15 video' in t and 'Save video' in t and 'Kabati keeps this Instagram copy until' in t, 'Post on Instagram sheet offers the video')
+    ok('This piece has a 0:15 video' in t and 'Save video' in t and 'add your music in Instagram before you post' in t and 'Kabati keeps this Instagram copy until' in t, 'Post on Instagram sheet offers the video, with the music line')
     sp.evaluate(EV, "S.sheet=null;render()")
 
     # a short video needs no trimming; "Save data" skips the Instagram copy

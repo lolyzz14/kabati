@@ -70,7 +70,7 @@ function vidUpload(k){var v=k.vid,J=v&&VJOB[v.key];if(!J||!J.ready)return Promis
 
 // ---------- seller: post the video on Instagram ----------
 function vidIgLine(k){var v=k&&k.vid;if(!v||!v.b)return '';var ig=v.i>0;var mb=vfmt((ig?v.i:v.s)/1048576);
- return '<div class="stack" style="gap:6px;border-top:1px solid var(--line);margin-top:12px;padding-top:12px"><p class="small" style="margin:0;line-height:1.6">🎥 This piece has a '+vdur(v.dur)+' video. Tap <strong>Save video</strong> ('+mb+'), then post it as a Reel and paste the caption.'+(ig?' Kabati keeps this Instagram copy until '+vidDay(v.igUntil)+'.':' The Instagram copy is gone, so this is Kabati’s sharp copy: a little softer on Instagram.')+'</p><button class="pill" style="align-self:flex-start" data-a="vidIgSave">Save video</button></div>';}
+ return '<div class="stack" style="gap:6px;border-top:1px solid var(--line);margin-top:12px;padding-top:12px"><p class="small" style="margin:0;line-height:1.6">🎥 This piece has a '+vdur(v.dur)+' video. Tap <strong>Save video</strong> ('+mb+'), then post it as a Reel and paste the caption. The video has no sound, so <strong>add your music in Instagram before you post</strong>.'+(ig?' Kabati keeps this Instagram copy until '+vidDay(v.igUntil)+'.':' The Instagram copy is gone, so this is Kabati’s sharp copy: a little softer on Instagram.')+'</p><button class="pill" style="align-self:flex-start" data-a="vidIgSave">Save video</button></div>';}
 function vidDay(ms){var d=new Date(ms);return d.getDate()+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()];}
 
 // ---------- buyers: play ----------
