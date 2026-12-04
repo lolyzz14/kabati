@@ -35,6 +35,7 @@ function errLoad(){if(ERRS.busy)return;ERRS.busy=true;api('/api/admin/errors').t
 function adminErrors(){if(ERRS.list===null){errLoad();return '<main class="wrap" style="margin-top:12px"><p class="small muted">Loading…</p></main>';}
  var L=ERRS.list,K={server:'Server',cron:'Timed job',phone:'Phone'};
  var h='<main class="wrap stack" style="margin-top:6px"><h1 class="h1">Errors</h1><p class="small muted" style="margin:0;line-height:1.5">Things that went wrong in the app, on the server or in the timed jobs. The same error is counted on one line. Lines are removed after '+(ERRS.keep||30)+' days, or when you tap Clear.</p>';
+ h+=vidAdminCard();
  if(!L.length)return h+'<div class="card"><p class="small" style="margin:0">✓ No errors. All quiet.</p></div><button class="pill sm" data-a="errRefresh">Check again</button></main>';
  h+='<div class="row" style="gap:6px"><button class="pill sm" data-a="errRefresh">Refresh</button><button class="pill sm" data-a="errClearAll">Clear all</button></div>';
  L.forEach(function(e){var op=ERRS.open[e.sig];
@@ -78,7 +79,7 @@ function installErrors(){
  // Test hook, only on a computer running Kabati locally (never on the live site).
  if(location.hostname==='localhost')window.__kb={api:function(){return api.apply(null,arguments);},say:function(m){say(m);},upload:function(b){return upload(b);},S:function(){return S;},render:function(){render();},ev:function(c){return eval(c);}};
  // Admin → Errors
- A.errRefresh=function(){ERRS.list=null;render();};
+ A.errRefresh=function(){VADM.d=null;ERRS.list=null;render();};
  A.errMore=function(v){ERRS.open[v]=!ERRS.open[v];render();};
  A.errClear=function(v){ERRS.list=(ERRS.list||[]).filter(function(e){return e.sig!==v;});render();api('/api/admin/errors',{method:'POST',body:{sig:v}}).catch(function(e){say(e.message);});};
  A.errClearAll=function(){ERRS.list=[];render();api('/api/admin/errors',{method:'POST',body:{all:true}}).catch(function(e){say(e.message);});};

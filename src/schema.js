@@ -305,6 +305,18 @@ CREATE TABLE IF NOT EXISTS feedback (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS feedback_new ON feedback(done, created_at);
+CREATE TABLE IF NOT EXISTS videos (
+  b TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  item_id TEXT,
+  dur REAL NOT NULL DEFAULT 0,
+  l INTEGER NOT NULL DEFAULT 0,
+  s INTEGER NOT NULL DEFAULT 0,
+  i INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS videos_item ON videos(item_id);
+CREATE INDEX IF NOT EXISTS videos_user ON videos(user_id, created_at);
 `;
 
 // Columns added after the first release. Each runs once; "duplicate column" errors are ignored.

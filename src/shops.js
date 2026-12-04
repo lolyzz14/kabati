@@ -88,6 +88,7 @@ function itemOut(row) {
     cond: d.cond || '',
     tone: d.tone || '#D8CDBE',
     photos,
+    vid: videoOut(d.vid),
     status: row.status,
     soldAt: row.status === 'sold' ? d.soldAt || null : null,
     created: row.created_at,
@@ -96,6 +97,7 @@ function itemOut(row) {
 
 import { feedFlags, trustFor, pubTrust, RULES } from './trust.js';
 import { pilotCanOpen, pilotShopOpened } from './pilot.js';
+import { videoOut, claimVideo, dropVideo, dropIgCopy } from './videos.js';
 
 export async function myShop(env, u) {
   return env.DB.prepare('SELECT * FROM shops WHERE owner_id = ?').bind(u.id).first();
@@ -248,6 +250,13 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
     const code = prefixFor(shop.handle) + String(n).padStart(3, '0');
     const now = Date.now();
     const id = 'i_' + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+    // A video the seller's phone uploaded just before (src/videos.js). A video piece needs at least one photo.
+    if (b.video) {
+      if (!photos.length) return json({ error: 'Add at least one photo to a piece with a video.' }, 400);
+      const vid = await claimVideo(env, u, b.video, id);
+      if (!vid) return json({ error: 'The video didn’t upload fully. Add it again.' }, 400);
+      data.vid = vid;
+    }
     await env.DB.batch([
       env.DB.prepare('UPDATE shops SET next_code = next_code + 1 WHERE id = ?').bind(shop.id),
       env.DB.prepare('INSERT INTO items (id, shop_id, code, name, price, data, photos, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
@@ -295,6 +304,16 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
     // When it sold and for how much, for the bale numbers (private to the seller).
     if (status === 'sold' && row.status !== 'sold') { d.soldAt = Date.now(); d.soldPrice = price; if (b.off) d.soldOff = 1; }
     if (status !== 'sold' && row.status === 'sold') { delete d.soldAt; delete d.soldPrice; delete d.soldOff; }
+    // Video: take it off (video: null), or put on one the phone just uploaded (replaces the old one).
+    if (b.video !== undefined) {
+      if (b.video && !photos.length) return json({ error: 'Add at least one photo to a piece with a video.' }, 400);
+      const next = b.video ? await claimVideo(env, u, b.video, row.id) : null;
+      if (b.video && !next) return json({ error: 'The video didn’t upload fully. Add it again.' }, 400);
+      if (d.vid) await dropVideo(env, d.vid);
+      if (next) d.vid = next; else delete d.vid;
+    }
+    if (d.vid && status === 'removed') { await dropVideo(env, d.vid); delete d.vid; }
+    if (d.vid && status === 'sold' && row.status !== 'sold') await dropIgCopy(env, d.vid);
     if (b.bale !== undefined) {
       if (!b.bale) delete d.bale;
       else if (await env.DB.prepare('SELECT id FROM bales WHERE id = ? AND shop_id = ?').bind(Number(b.bale), shop.id).first()) d.bale = Number(b.bale);

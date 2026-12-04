@@ -7,10 +7,11 @@
   "assets": {
     "directory": "public",
     "binding": "ASSETS",
-    "run_worker_first": ["/", "/index.html", "/api/*", "/photos/*", "/r/*"]
+    "run_worker_first": ["/", "/index.html", "/api/*", "/photos/*", "/videos/*", "/r/*"]
   },
   "d1_databases": [{ "binding": "DB", "database_name": "kabati" }],
-  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "kabati-photos" }],
+  // Videos have their own bucket (made in the dashboard 4 Dec 2026), public at https://videos.kabati.co.ke.
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "kabati-photos" }, { "binding": "VIDEOS", "bucket_name": "kabati-videos" }],
   // Stage 7c: pushes from the timed jobs go out in groups through this queue (made in the dashboard, free plan).
   "queues": {
     "producers": [{ "binding": "ALERTS", "queue": "kabati-alerts" }],

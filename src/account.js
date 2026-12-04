@@ -4,13 +4,14 @@
 // - Blocked while the person has open orders (as a buyer or as a shop) or an open complaint, so nobody is left mid-order.
 //   Payment requests nobody has paid yet are simply cancelled and their pieces freed.
 // - Deleted straight away: the account (name, email), sign-ins, alerts, saves, follows, price alerts, sizes and settings,
-//   invites, Help questions, saved riders, rider links, bales, and every photo the person uploaded.
+//   invites, Help questions, saved riders, rider links, bales, and every photo and video the person uploaded.
 // - A shop disappears from Kabati: its pieces are removed and its details cleared.
 // - Kept, without the person's details, so other people's records still work: finished orders (the other side's history),
 //   ratings and complaint records (shop health), and Pro payment records (business records). Buyer name, phone, delivery
 //   place and payer name are wiped from those orders. The account is replaced by an anonymous id, so the secret ring check
 //   still counts the same buyer once. A shop's payout number and WhatsApp number are kept privately for the same fraud checks.
 
+import { deleteUserVideos } from './videos.js';
 const OPEN_CASE = ['shop', 'progress', 'confirm', 'kabati'];
 const parse = (t, d) => { try { return JSON.parse(t); } catch { return d; } };
 
@@ -111,7 +112,7 @@ export async function accountRoutes(request, env, url, { currentUser, json, mySh
   if (shop) {
     // Unpaid payment requests end, and their pieces are freed.
     add("UPDATE reqs SET status = 'cancelled', updated_at = ? WHERE shop_id = ? AND status = 'waiting'", now, shop.id);
-    add("UPDATE items SET status = 'removed', photos = '[]', updated_at = ? WHERE shop_id = ?", now, shop.id);
+    add("UPDATE items SET status = 'removed', photos = '[]', data = json_remove(data, '$.vid'), updated_at = ? WHERE shop_id = ?", now, shop.id);
     for (const t of ['bales', 'riders', 'rider_links', 'stale_log']) add(`DELETE FROM ${t} WHERE shop_id = ?`, shop.id);
     add('DELETE FROM follows WHERE shop_id = ?', shop.id);
     const sd = parse(shop.data, {});
@@ -125,5 +126,6 @@ export async function accountRoutes(request, env, url, { currentUser, json, mySh
 
   for (let i = 0; i < st.length; i += 50) await env.DB.batch(st.slice(i, i + 50));
   await deletePhotos(env, u.id + '/');
+  await deleteUserVideos(env, u.id);
   return json({ ok: true }, 200, { 'set-cookie': cookie('kb_session', '', 0, url) });
 }

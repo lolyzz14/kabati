@@ -9,6 +9,8 @@
   },
   "devDependencies": {
     "acorn": "^8.19.0",
+    "esbuild": "^0.28.2",
+    "mediabunny": "^1.66.5",
     "wrangler": "^4.0.0"
   },
   "dependencies": {

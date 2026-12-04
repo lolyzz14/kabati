@@ -1,6 +1,6 @@
 // Kabati server: one Cloudflare Worker.
 // It serves the app (public/), answers /api/... and serves photos from R2 at /photos/...
-// Data lives in D1 (binding DB). Photos live in R2 (binding PHOTOS).
+// Data lives in D1 (binding DB). Photos live in R2 (binding PHOTOS). Videos live in their own R2 bucket (binding VIDEOS, see src/videos.js).
 
 import { SCHEMA, ADD_COLUMNS } from './schema.js';
 import { pushGroup } from './push.js';
@@ -15,6 +15,7 @@ import { errorRoutes, logError, sweepErrors, phoneLabel } from './errors.js';
 import { accountRoutes } from './account.js';
 import { pilotRoutes, pilotMe, pilotSummary } from './pilot.js';
 import { sellerWeekly, isWeeklyRun } from './seller.js';
+import { videoRoutes, videoFile, sweepVideos } from './videos.js';
 
 const SESSION_DAYS = 90;
 const CODE_MINUTES = 10;
@@ -62,6 +63,7 @@ export default {
         return Response.redirect(env.APP_URL.replace(/\/$/, '') + url.pathname + url.search, 301);
       }
       if (url.pathname.startsWith('/photos/')) return await photo(request, env, url);
+      if (url.pathname.startsWith('/videos/')) return await videoFile(request, env, url);
       // The rider link (Stage 6d): a small page of its own, so it opens fast on any phone.
       if (/^\/r\/[A-Za-z0-9_-]{16}$/.test(url.pathname)) {
         const res = await env.ASSETS.fetch(new Request(new URL('/rider', url), request));
@@ -100,6 +102,7 @@ export default {
     job('Trust checks', refreshTrust(env, true));
     job('Pro reminders', planReminders(env));
     job('Error log clean-up', sweepErrors(env));
+    job('Video clean-up', sweepVideos(env));
     if (event.cron === '0 16 * * *') job('Pilot summary', pilotSummary(env));
     if (isWeeklyRun(event.cron)) job('Seller weekly round-up', sellerWeekly(env));
   },
@@ -369,6 +372,7 @@ async function api(request, env, url, ctx) {
 
   const wait = ctx ? p => ctx.waitUntil(p) : null;
   const isAdminU = u => !!u && adminEmails(env).includes(u.email);
+  const vidRes = await videoRoutes(request, env, url, { currentUser, json, myShop, isAdmin: isAdminU, phoneLabel, randomToken }); if (vidRes) return vidRes;
   const errRes = await errorRoutes(request, env, url, { currentUser, json, wait, isAdmin: isAdminU }); if (errRes) return errRes;
   const pilotRes = await pilotRoutes(request, env, url, { currentUser, json, wait, isAdmin: isAdminU }); if (pilotRes) return pilotRes;
   const accRes = await accountRoutes(request, env, url, { currentUser, json, myShop, isAdmin: isAdminU, cookie }); if (accRes) return accRes;
