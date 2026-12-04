@@ -9,7 +9,7 @@ with sync_playwright() as p:
     c('[data-a=openMode]'); c('[data-a=setMode][data-v=seller]'); pg.wait_for_timeout(500)
     c('text=← Back'); print('signed-out back -> buyer:', ('buyer' if pg.locator('text=for sellers').count()==0 else 'seller'))
     c('[data-a=openMode]'); c('[data-a=signInOpen]'); pg.fill('#siemail','z@example.com'); c('[data-a=siSend]'); pg.wait_for_timeout(500)
-    code=pg.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]; pg.fill('#sicode',code); c('[data-a=siVerify]'); pg.wait_for_timeout(1500)
+    code=pg.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]; pg.fill('#sicode',code); pg.wait_for_timeout(300); pg.wait_for_timeout(1500)
     c('[data-a=openMode]'); c('[data-a=setMode][data-v=seller]'); pg.wait_for_timeout(600)
     pg.screenshot(path='/tmp/b1.png')
     c('[data-a=shopKind][data-v=stall]'); c('text=← Back'); print('form back -> question:', pg.locator('[data-a=shopKind][data-v=online]').count())

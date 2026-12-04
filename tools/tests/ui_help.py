@@ -12,7 +12,7 @@ with sync_playwright() as p:
     pg.screenshot(path='/tmp/hp1.png')
     c('[data-a=helpGo][data-v=spOpen]'); print('signed out -> sign in sheet:', pg.locator('#siemail').count())
     pg.fill('#siemail','hq@x.com'); c('[data-a=siSend]'); pg.wait_for_timeout(500)
-    code=pg.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]; pg.fill('#sicode',code); c('[data-a=siVerify]'); pg.wait_for_timeout(1500)
+    code=pg.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]; pg.fill('#sicode',code); pg.wait_for_timeout(300); pg.wait_for_timeout(1500)
     c('[data-a=welcomeGo][data-v=seller]'); c('[data-a=shopKind][data-v=online]'); pg.fill('#shn','Help Shop'); pg.click('#shc'); pg.keyboard.type('juja',delay=30); pg.wait_for_timeout(250); c('[data-a=placePick]'); c('[data-a=shopOpen]'); pg.wait_for_timeout(1300)
     c('[data-a=helpOpen]'); c('[data-a=helpToggle]', 4); c('[data-a=helpGo][data-v=spOpen]'); pg.wait_for_timeout(500)
     print('take me there -> edit sheet:', pg.locator('[data-a=spKind]').count())

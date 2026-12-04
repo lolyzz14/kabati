@@ -116,7 +116,7 @@ label.lbl{font-size:12px;font-weight:700;display:block;margin-bottom:4px}
 table.t{width:100%;border-collapse:collapse;font-size:14px}
 table.t th,table.t td{text-align:left;padding:8px 6px;border-bottom:1px dotted var(--line);vertical-align:top}
 /* wordmark: i dot fades through the awning colours */
-.ki{position:relative;display:inline-block}
+.ki{position:relative;display:inline-block;line-height:1}
 .ki:after{content:"";position:absolute;left:50%;top:.1em;width:.19em;height:.19em;border-radius:50%;transform:translateX(-50%);background:#C8102E;animation:kdot 12s ease-in-out infinite}
 @keyframes kdot{0%,100%{background:#1F4E9E}25%{background:#C8102E}50%{background:#E9A21A}75%{background:#1E7B4A}}
 @media (prefers-reduced-motion: reduce){*{animation:none !important;transition:none !important}}
@@ -291,7 +291,7 @@ function freshState(){return {
 };}
 
 var ME={user:null,signIn:{google:false,email:false}},SIGNOK=false;try{ME.user=JSON.parse(localStorage.getItem('kb_me')||'null');}catch(e){}var SI={step:'start',email:'',code:'',busy:false,err:''};
-function loadMe(){fetch('/api/me',{credentials:'same-origin'}).then(function(r){return r.json();}).then(function(d){ME=d;loadMine();if(ME.user&&ME.user.welcome){if(!S.sheet||S.sheet==='signin'){S.sheet='welcome';S.toast=null;}}if(d.user){loadBuyer();loadNotes();loadBuyerOrders();var pq=null;try{pq=localStorage.getItem('kb_preq');}catch(e){}if(pq)setTimeout(function(){openPayLink(pq);},400);}checkPush();try{if(d.user)localStorage.setItem('kb_me',JSON.stringify(d.user));else localStorage.removeItem('kb_me');}catch(e){}var ap=document.getElementById('app');if(ap)ap.style.visibility='';if(S.sheet==='welcome'&&!(d.user&&d.user.welcome)&&!WPREVIEW)S.sheet=null;if(SIGNOK&&!(d.user&&d.user.welcome))setTimeout(function(){say('You’re signed in.');},50);SIGNOK=false;if(S.mode==='admin'&&!(ME.user&&ME.user.admin))S.mode='buyer';render();}).catch(function(){});}
+function loadMe(){fetch('/api/me',{credentials:'same-origin'}).then(function(r){return r.json();}).then(function(d){ME=d;loadMine();if(FO.chosen&&ME.user)ME.user.welcome=false;if(ME.user&&ME.user.welcome&&!FO.chosen){if(!S.sheet||S.sheet==='signin'){S.sheet='welcome';S.toast=null;}}if(d.user){loadBuyer();loadNotes();loadBuyerOrders();var pq=null;try{pq=localStorage.getItem('kb_preq');}catch(e){}if(pq)setTimeout(function(){openPayLink(pq);},400);}checkPush();try{if(d.user)localStorage.setItem('kb_me',JSON.stringify(d.user));else localStorage.removeItem('kb_me');}catch(e){}var ap=document.getElementById('app');if(ap)ap.style.visibility='';if(S.sheet==='welcome'&&d.user&&!d.user.welcome&&!WPREVIEW)S.sheet=null;if(SIGNOK&&!(d.user&&d.user.welcome))setTimeout(function(){say('You’re signed in.');},50);SIGNOK=false;if(S.mode==='admin'&&!(ME.user&&ME.user.admin))S.mode='buyer';render();}).catch(function(){});}
 // Places a seller can pick: the 47 counties, all 1,450 county assembly wards, census towns and well-known places.
 // Wards and places: kenya-locations 0.12.0 (npm). Towns: 2019 census urban centres (KNBS).
 var COUNTIES = ["Baringo", "Bomet", "Bungoma", "Busia", "Elgeyo-Marakwet", "Embu", "Garissa", "Homa Bay", "Isiolo", "Kajiado", "Kakamega", "Kericho", "Kiambu", "Kilifi", "Kirinyaga", "Kisii", "Kisumu", "Kitui", "Kwale", "Laikipia", "Lamu", "Machakos", "Makueni", "Mandera", "Marsabit", "Meru", "Migori", "Mombasa", "Murang'a", "Nairobi", "Nakuru", "Nandi", "Narok", "Nyamira", "Nyandarua", "Nyeri", "Samburu", "Siaya", "Taita Taveta", "Tana River", "Tharaka-Nithi", "Trans Nzoia", "Turkana", "Uasin Gishu", "Vihiga", "Wajir", "West Pokot"];
@@ -320,7 +320,7 @@ function placeBox(D,inKey,target,label,id){var picked=!!D.pick,res=picked?[]:plF
  else h+='<p class="tiny muted" style="margin:0">Then tap it in the list. Every ward in Kenya is here.</p>';
  return h+'</div>';}
 function plPickFrom(v){var n=Number(v);if(n<0){var ci=-1-n;return {n:COUNTIES[ci],c:ci,cons:'',k:'c'};}var p=PLACES[n];return p?{n:p[0],c:p[1],cons:p[2],k:p[3]}:null;}
-var KBUILD='03 Dec 23:13';var REAL=true,REALOK=false,MY=null,MYLOADED=false,FULL={},SHOPDRAFT={ig:'',name:'',city:'',pick:null,area:'',wa:'',waC:'KE'},SHOPBUSY=false;
+var KBUILD='04 Dec 07:51';var REAL=true,REALOK=false,MY=null,MYLOADED=false,FULL={},SHOPDRAFT={ig:'',name:'',city:'',pick:null,area:'',wa:'',waC:'KE'},SHOPBUSY=false;
 function api(path,opts){opts=opts||{};opts.credentials='same-origin';if(opts.body&&typeof opts.body!=='string'&&!(opts.body instanceof Blob)){opts.headers=Object.assign({'content-type':'application/json'},opts.headers||{});opts.body=JSON.stringify(opts.body);}return fetch(path,opts).then(function(r){return r.json().catch(function(){return {};}).then(function(d){if(!r.ok)throw new Error(d.error||(r.status>=500?'Kabati is having a problem. Try again in a minute.':r.status===429?'Too many tries. Wait a minute and try again.':'Something went wrong. Please try again.'));return d;});},function(){throw new Error(navigator.onLine===false?'No internet connection. Check it and try again.':'Couldn’t reach Kabati. Check your internet and try again.');});}
 function realShop(sh){return {handle:sh.ig?'@'+sh.ig:(sh.name||sh.handle),name:sh.name,code:sh.code,since:String(sh.since),area:sh.area||'',location:(function(){var lb=sh.place&&sh.place!==sh.city?sh.place+', '+sh.city:sh.city;return sh.stall?[sh.location,sh.area&&sh.area!==sh.place?sh.area:'',lb].filter(Boolean).join(', '):(lb?'Online only · sends from '+lb:'');})(),igName:sh.ig||'',switched:sh.switched||null,waNum:sh.wa||'',waOk:!!sh.waOk,hours:sh.hours||'',landmark:sh.landmark||'',deliv:[],delivery:'',buyers:0,back:0,sales:0,level:'New',stall:!!sh.stall,ig:!!sh.ig,wa:!!sh.wa,waNum:sh.wa||'',reviewsOn:true,reviews:[],real:true};}
 function realMeta(sh){return {city:sh.place&&sh.place!==sh.city?sh.place+', '+sh.city:(sh.city||'Nairobi'),days:sh.days||['mon','tue','wed','thu','fri','sat'],cutoff:sh.cutoff||'',showArea:!!sh.stall&&sh.showArea!==false,logo:sh.logo||'',col:'#1A1410'};}
@@ -456,7 +456,7 @@ function topBar(sub){
  var search=buyer?'<button class="pill sm" data-a="toggleSearch" aria-label="Search" style="flex-shrink:0;width:40px;min-height:40px;padding:0"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 L21 21"/></svg></button>':'';
  var more='<button class="pill sm" data-a="openMode" aria-label="Test menu: switch between buyer, seller and admin" style="flex-shrink:0;width:40px;min-height:40px;padding:0;border:none;font-size:20px;letter-spacing:1px">⋯</button>';
  return awning()+
- '<header class="wrap" style="padding-top:14px;padding-bottom:10px"><div class="row" style="justify-content:space-between;flex-wrap:nowrap;align-items:center"><button data-a="home" style="border:none;background:none;padding:0;text-align:left;flex-shrink:0"><span class="serif" style="display:block;font-size:30px;line-height:1">Kabat<span class="ki" aria-hidden="true">ı</span><span class="sr">i</span></span>'+(sub?'<span style="display:block;font-size:12px;margin-top:3px;color:var(--muted)">'+esc(sub)+'</span>':'')+'</button><div class="row" style="flex-wrap:nowrap;gap:6px;min-width:0">'+person+search+more+'</div></div></header>';
+ '<header class="wrap" style="padding-top:14px;padding-bottom:10px"><div class="row" style="justify-content:space-between;flex-wrap:nowrap;align-items:center"><button data-a="home" style="border:none;background:none;padding:0;text-align:left;flex-shrink:0"><span class="serif" style="display:block;font-size:30px;line-height:1">Kabat'+kiDot()+'</span>'+(sub?'<span style="display:block;font-size:12px;margin-top:3px;color:var(--muted)">'+esc(sub)+'</span>':'')+'</button><div class="row" style="flex-wrap:nowrap;gap:6px;min-width:0">'+person+search+more+'</div></div></header>';
 }
 var TABIC={issues:'<path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17v.5"/>',feed:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 17h6"/>',saved:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',purchases:'<path d="M4 8l8-4 8 4v9l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v9"/>',alerts:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',home:'<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-5h4v5"/>',orders:'<path d="M4 8l8-4 8 4v9l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v9"/>',sales:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>',sold:'<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 9l2 2 4-4"/>',plan:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',launch:'<path d="M4 10v4l10 5V5z"/><path d="M14 9a3 3 0 0 1 0 6M6 14l1 6h3l-1-5"/>',pro:'<path d="M20 12v8H4v-8M2 8h20v4H2zM12 8v12M12 8a3 3 0 1 1 3-3c0 2-3 3-3 3s-3-1-3-3a3 3 0 1 1 3 3z"/>',radio:'<circle cx="12" cy="12" r="8"/>',stock:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/>'};
 function tabbar(defs,cur,action){defs=defs.map(function(d){return d[2]==='0'?[d[0],d[1],'']:d;});
@@ -556,7 +556,7 @@ function feedView(){
   h+='<section class="wrap" style="margin-top:24px"><div class="polaroid stack" style="text-align:center;align-items:center"><p class="h2" style="margin:0">That’s everything for now.</p><p class="small" style="margin:0">New pieces arrive all day.</p><div class="row" style="justify-content:center"><button class="pill dark" data-a="restart">Start again</button><button class="pill" data-a="saveSearch">Alert me for new ones</button></div><button class="link" data-a="prev">Back to the last piece</button></div></section>';
  }else if(fqEndCard()){h+=fqEndCard();
  }else{
-  h+='<section class="wrap" style="margin-top:24px"><div class="polaroid stack" style="text-align:center;align-items:center"><p class="h2" style="margin:0">Nothing fits these filters yet.</p><p class="small" style="margin:0">Try another size or place, or let us tell you when something arrives.</p><div class="row" style="justify-content:center"><button class="pill mustard" data-a="clearFilters">Clear filters</button><button class="pill" data-a="saveSearch">Alert me</button></div></div></section>';
+  h+='<section class="wrap" style="margin-top:24px"><div class="polaroid stack" style="text-align:center;align-items:center">'+(foNoFilters()?'<p class="h2" style="margin:0">Shops are adding their first pieces.</p><p class="small" style="margin:0">Tap Alert me and we’ll tell you when they’re in.</p><div class="row" style="justify-content:center"><button class="pill mustard" data-a="saveSearch">Alert me</button></div>':'<p class="h2" style="margin:0">Nothing fits these filters yet.</p><p class="small" style="margin:0">Try another size or place, or let us tell you when something arrives.</p><div class="row" style="justify-content:center"><button class="pill mustard" data-a="clearFilters">Clear filters</button><button class="pill" data-a="saveSearch">Alert me</button></div>')+'</div></section>';
  }
  return h;
 }
@@ -1693,7 +1693,7 @@ function plInput(k,ph,type,extra){return '<input type="'+(type||'text')+'" data-
 
 // ---- the pilot notice (9B): a small line on the Picks feed and the seller home.
 function pilotLine(){if(!plOn()||!ME.pilot.notice)return '';
- return '<div class="wrap" style="margin-top:8px"><p class="tiny" style="margin:0;background:var(--sand);border-radius:10px;padding:7px 12px;line-height:1.5">🧪 Kabati pilot – things may change. <button class="link tiny" style="padding:0" data-a="fbOpen">Send feedback ›</button></p></div>';}
+ return '<div class="wrap" style="margin-top:8px;margin-bottom:14px"><p class="tiny" style="margin:0;background:var(--sand);border-radius:10px;padding:7px 12px;line-height:1.5">🧪 Kabati pilot – things may change. <button class="link tiny" style="padding:0" data-a="fbOpen">Send feedback ›</button></p></div>';}
 
 // ---- sign-in sheet: while Google's test list is needed, explain "Access blocked" and offer Join.
 function pilotSignNote(){if(!plOn()||!ME.pilot.listMode)return '';
@@ -1816,10 +1816,11 @@ var SM_HEAD='Your Instagram shop, organised',
  SM_ACT='Upload once. Track every piece and order. Post to Instagram from here.',
  SM_BUY='Find clothes from Instagram shops in your size. Prices shown, sold pieces marked, pay the shop directly.';
 var SM={just:null};
+var SM_PTS=[['📦','Upload once. Always know what’s sold and what’s left.'],['🧾','Orders and payments in one list'],['📸','Post to Instagram straight from Kabati']];
 
 // The 3 points, at the start of "Open your shop" (and on the signed-out Sell page).
 function smPoints(){return '<div class="card stack" style="gap:8px;background:var(--sand);border:none;margin-top:10px"><p class="small" style="margin:0;font-weight:800;line-height:1.5">'+esc(SM_SHOP)+'</p>'
- +[['📦','Upload your pieces once and see what’s left'],['🧾','Orders and payments in one list'],['📸','Post to Instagram straight from Kabati']].map(function(p){return '<p class="small" style="margin:0;line-height:1.5;display:flex;gap:8px"><span>'+p[0]+'</span><span>'+p[1]+'</span></p>';}).join('')+'</div>';}
+ +SM_PTS.map(function(p){return '<p class="small" style="margin:0;line-height:1.5;display:flex;gap:8px"><span>'+p[0]+'</span><span>'+p[1]+'</span></p>';}).join('')+'</div>';}
 
 // The numbers for "This week" (last 7 days), from what the app already has: no extra requests.
 function smWeek(){var wk=Date.now()-7*864e5,st=S.stock||[],os=S.sOrders||[];
@@ -1889,6 +1890,114 @@ function installFeedPages(){
  A.fqRetry=function(){FQ.err=false;fqMore();render();};
  var gs=A.goShop;A.goShop=function(v){fqShop(v);gs(v);};
  var vi=A.viewItem;A.viewItem=function(v){var id=Number(v);if(REAL&&!byId(id)){fqIds([id]).then(function(){vi(v);});return;}vi(v);};
+}
+
+// ---- First open (4 Dec 2026): a welcome card over Picks for people who aren't signed in yet, the sign-in card's
+// wording per way in, the email check (typo hint), and the code step (tries left, checks itself at 6 digits).
+var FO={from:null,back:false,chosen:false};
+var FO_KNOWN=['gmail.com','yahoo.com','outlook.com','hotmail.com','icloud.com','ymail.com'];
+function foOk(e){return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e||'').trim());}
+// The i dot that fades through the awning colours. All dots on screen share one clock, so they change together
+// and don't restart when the screen redraws.
+function kiDot(){return '<span class="ki" aria-hidden="true" style="animation-delay:-'+(Date.now()%12000)+'ms">ı</span><span class="sr">i</span>';}
+function kabatiDot(t){var i=t.indexOf('Kabati');return i<0?esc(t):esc(t.slice(0,i))+'Kabat'+kiDot()+esc(t.slice(i+6));}
+// "Did you mean …@gmail.com?" for a domain one or two letters off a common one.
+function foTypo(e){e=String(e||'').trim();var at=e.lastIndexOf('@');if(at<1)return '';var d=e.slice(at+1).toLowerCase();if(d.length<5||FO_KNOWN.indexOf(d)>=0)return '';
+ var lev=function(a,b){var p=[],i,j;for(i=0;i<=a.length;i++){p[i]=[i];for(j=1;j<=b.length;j++)p[i][j]=i===0?j:Math.min(p[i-1][j]+1,p[i][j-1]+1,p[i-1][j-1]+(a[i-1]===b[j-1]?0:1));}return p[a.length][b.length];};
+ var best=FO_KNOWN.map(function(k){return [lev(d,k),k];}).sort(function(x,y){return x[0]-y[0];})[0];return best[0]<=2?e.slice(0,at+1)+best[1]:'';}
+
+// The welcome card for someone who isn't signed in (shown once per phone, over Picks).
+function foWelcome(){var gate=plOn()&&ME.pilot.gate;
+ return '<p class="serif" style="margin:0 44px 4px 0;font-size:26px;font-weight:800;line-height:1.2">'+kabatiDot('Welcome to Kabati')+'</p><p class="small muted" style="margin:0 0 12px">What would you like to do?</p>'
+  +'<div class="stack" style="gap:10px;background:var(--card);border:2px solid var(--ink);border-radius:16px;padding:14px 16px"><div class="row" style="gap:12px;align-items:center;flex-wrap:nowrap"><span aria-hidden="true" style="font-size:28px">🛍️</span><span><strong style="display:block;font-size:17px">Shop</strong><span class="small muted">Find pieces from Kenyan Instagram shops, in your size.</span></span></div>'
+  +'<button class="pill dark" style="width:100%;min-height:48px;font-size:15px" data-a="foBrowse">Start browsing</button>'
+  +'<p class="tiny muted" style="margin:0;line-height:1.5">Just browsing? No sign-up needed. Want to save pieces, follow shops and get alerts? <button class="link tiny" style="padding:0" data-a="foSign" data-v="buyer">Create an account</button></p></div>'
+  +'<div class="stack" style="gap:10px;background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:14px 16px;margin-top:10px"><div class="row" style="gap:12px;align-items:center;flex-wrap:nowrap"><span aria-hidden="true" style="font-size:28px">🏷️</span><span><strong style="display:block;font-size:17px">Sell</strong><span class="small muted">Your stock and orders in one place. Free to open.</span></span></div>'
+  +'<div class="stack" style="gap:5px">'+SM_PTS.map(function(p){return '<p class="small" style="margin:0;line-height:1.45;display:flex;gap:8px"><span aria-hidden="true">'+p[0]+'</span><span>'+p[1]+'</span></p>';}).join('')+'</div>'
+  +'<button class="pill" style="width:100%;min-height:48px;font-size:15px;border-color:var(--ink)" data-a="foSign" data-v="seller">Open your shop</button>'
+  +(gate?'<p class="tiny muted" style="margin:-2px 0 0;text-align:center">Shops join with an invite during the pilot.</p>':'')+'</div>'
+  +'<p class="small" style="margin:14px 0 0;text-align:center">Already have an account? <button class="link small" style="padding:0" data-a="foSign" data-v="">Sign in</button></p>';}
+
+// The sign-in card.
+function foSignSheet(){var G=ME.signIn||{},f=FO.from,h='';
+ var inBox='width:100%;box-sizing:border-box;border:2px solid var(--ink);border-radius:12px;padding:12px;background:var(--card);color:var(--ink)';
+ if(SI.step==='code'){var cl=!!(SI.locked||SI.expired);
+  h+='<p class="h2" style="margin:0 44px 4px 0">Enter your code</p><p class="small muted" style="margin:0 0 12px;line-height:1.5">We sent a 6-digit code to <strong style="color:var(--ink)">'+esc(SI.email)+'</strong>. Check your spam folder if it’s not there.'+(SI.dev?' (Test code: '+esc(SI.dev)+')':'')+'</p>';
+  h+='<label class="lbl" for="sicode">Code</label><input id="sicode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" data-in="siCode" value="'+esc(SI.code)+'" placeholder="······"'+(cl?' disabled':'')+' style="'+inBox+';font:800 24px ui-monospace,monospace;letter-spacing:.3em;text-align:center'+(SI.bad?';border-color:#C8102E':'')+(cl?';opacity:.4':'')+'">';
+  if(SI.sent&&!SI.err)h+='<p class="small" role="status" style="margin:8px 0 0;background:#E3F1E8;border-radius:10px;padding:7px 12px;line-height:1.5">New code sent to '+esc(SI.email)+'. It can take a minute to arrive.</p>';
+  h+='<p id="sicodemsg" class="small" role="alert" style="margin:8px 0 0;background:#FBE7E3;border-radius:10px;padding:7px 12px;line-height:1.5'+(SI.err?'':';display:none')+'">'+esc(SI.err||'')+'</p>';
+  if(cl)h+='<button class="pill dark" style="width:100%;margin-top:10px;min-height:50px" data-a="siResend"'+(SI.busy?' disabled':'')+'>'+(SI.busy?'Sending…':'Send a new code')+'</button>';
+  else h+='<button class="pill dark" style="width:100%;margin-top:10px;min-height:50px" data-a="siVerify"'+(SI.busy?' disabled':'')+'>'+(SI.busy?'Checking…':(f==='buyer'?'Create account':'Sign in'))+'</button><p class="small" style="margin:12px 0 0;text-align:center">Didn’t get it? <button class="link small" style="padding:0" data-a="siResend">Send again</button></p>';
+  h+='<p style="margin:4px 0 0;text-align:center"><button class="link tiny" style="font-weight:400" data-a="siBack">Use a different email</button></p>';
+ }else{var t=f==='buyer'?'Create your Kabati account':f==='seller'?'Sign in to open your shop':'Sign in to Kabati';
+  var sub=f==='buyer'?'Use Google or your email. No password needed.':f==='seller'?'New to Kabati? This makes your account too. No password needed.':'No password needed.';
+  h+='<p class="h2" style="margin:0 44px 4px 0">'+kabatiDot(t)+'</p><p class="small muted" style="margin:0 0 14px;line-height:1.5">'+sub+'</p>'+pilotSignNote();
+  h+=G.google?'<a class="pill" href="/api/auth/google" style="display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:50px;text-decoration:none;color:var(--ink)"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.6 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-5 2.3-8.2 2.3-6.2 0-11.5-4.1-13.4-9.8l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>Continue with Google</a>':'<p class="small muted" style="margin:0">Google sign-in is being set up.</p>';
+  h+='<div class="row" style="align-items:center;gap:10px;margin:16px 0"><span style="flex:1;border-top:1px solid var(--line)"></span><span class="tiny muted">or</span><span style="flex:1;border-top:1px solid var(--line)"></span></div>';
+  if(G.email){var ok=foOk(SI.email),ty=foTypo(SI.email);
+   h+='<label class="lbl" for="siemail">Email</label><input id="siemail" type="email" autocomplete="email" inputmode="email" data-in="siEmail" value="'+esc(SI.email)+'" placeholder="you@example.com" style="'+inBox+';font-size:16px">';
+   h+='<p id="sityp" class="small" style="margin:8px 0 0'+(ty?'':';display:none')+'">Did you mean <button class="link small" style="padding:0" data-a="siFix">'+esc(ty)+'</button>?</p>';
+   h+='<p id="siemsg" class="small" role="alert" style="margin:8px 0 0;background:#FBE7E3;border-radius:10px;padding:7px 12px;line-height:1.5'+(SI.err?'':';display:none')+'">'+esc(SI.err||'')+'</p>';
+   h+='<button id="sisend" class="pill dark" style="width:100%;margin-top:10px;min-height:50px'+(ok?'':';opacity:.4')+'" aria-disabled="'+(!ok)+'" data-a="siSend"'+(SI.busy?' disabled':'')+'>'+(SI.busy?'Sending…':'Send code')+'</button>';}
+  else h+='<p class="small muted" style="margin:0">Sign-in with an email code is coming soon.</p>';
+  if(FO.back)h+='<p style="margin:12px 0 0;text-align:center"><button class="link tiny" style="font-weight:400" data-a="foBack">‹ Back</button></p>';}
+ h+='<p class="tiny muted" style="margin:16px 0 0;line-height:1.5">By signing in, you agree to how Kabati uses your information in our <a href="/privacy.html" style="color:inherit">privacy policy</a>.</p>';
+ return h;}
+
+// The empty feed: before any shop has pieces live, say so instead of "Nothing fits these filters".
+function foNoFilters(){var z=S.size,d=prof().size;var same=!z||(Array.isArray(z)&&!z.length)||JSON.stringify(z)===JSON.stringify(d);
+ return S.cat==='all'&&!S.sub&&(!S.area||S.area==='all')&&!S.via&&!S.maxPrice&&!String(S.query||'').trim()&&same&&!S.deck;}
+
+// After signing in from the welcome card (email code here, or Google's round trip): go where they chose.
+function foAfter(){var v=null;try{v=localStorage.getItem('kb_after');}catch(e){}if(v===null||!ME.user)return;try{localStorage.removeItem('kb_after');}catch(e){}
+ if(v==='buyer'||v==='seller'){FO.chosen=true;A.welcomeGo(v);}}
+function foEmailUi(){var el=document.getElementById('siemail');if(!el)return;var ok=foOk(el.value),ty=foTypo(el.value);
+ var b=document.getElementById('sisend');if(b){b.style.opacity=ok?'':'.4';b.setAttribute('aria-disabled',String(!ok));}
+ var t=document.getElementById('sityp');if(t){t.style.display=ty?'':'none';var tb=t.querySelector('button');if(tb)tb.textContent=ty;}
+ var m=document.getElementById('siemsg');if(m&&SI.err){SI.err='';m.style.display='none';}}
+function foCodeFocus(){setTimeout(function(){var c=document.getElementById('sicode');if(c&&!c.disabled){c.focus();try{c.setSelectionRange(c.value.length,c.value.length);}catch(e){}}},0);}
+function foPost(u,b){return fetch(u,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(b)}).then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});});}
+
+function installFirstOpen(){
+ var fresh=function(){return {code:'',bad:false,lastBad:'',locked:false,expired:false,sent:false};};
+ A.foBrowse=function(){S.sheet=null;render();};
+ A.foSign=function(v){FO.from=v||'';FO.back=true;try{localStorage.setItem('kb_after',v||'');}catch(e){}SI=Object.assign({step:'start',email:SI.email||'',busy:false,err:''},fresh());S.sheet='signin';render();};
+ A.foBack=function(){try{localStorage.removeItem('kb_after');}catch(e){}SI.err='';S.sheet='welcome';render();};
+ // Any other way into sign-in (⋯ menu, a nudge): the wording follows where they are, and no welcome choice is applied.
+ A.signInOpen=function(){FO.from=S.mode==='seller'?'seller':'';FO.back=false;try{localStorage.removeItem('kb_after');}catch(e){}SI=Object.assign({step:'start',email:SI.email||'',busy:false,err:''},fresh());S.sheet='signin';render();};
+ A.siBack=function(){SI=Object.assign(SI,fresh(),{step:'start',err:''});render();};
+ A.siFix=function(){SI.email=foTypo(SI.email)||SI.email;SI.err='';render();};
+ A.siSend=function(){var e=String(SI.email||'').trim();if(!foOk(e)){SI.err='Type your full email, like name@gmail.com.';render();return;}SI.busy=true;SI.err='';render();
+  foPost('/api/auth/email/start',{email:e}).then(function(x){SI.busy=false;if(!x.ok){SI.err=x.d.error||'Something went wrong.';render();return;}SI=Object.assign(SI,fresh(),{step:'code',email:e,dev:x.d.devCode||''});render();foCodeFocus();}).catch(function(){SI.busy=false;SI.err='No connection. Try again.';render();});};
+ A.siResend=function(){if(SI.busy)return;SI.busy=true;SI.err='';render();
+  foPost('/api/auth/email/start',{email:SI.email}).then(function(x){SI.busy=false;if(!x.ok){SI.err=x.d.error||'Something went wrong.';render();return;}SI=Object.assign(SI,fresh(),{sent:true,dev:x.d.devCode||''});render();foCodeFocus();}).catch(function(){SI.busy=false;SI.err='No connection. Try again.';render();});};
+ A.siVerify=function(){if(SI.busy||SI.locked||SI.expired)return;var c=String(SI.code||'').replace(/\D/g,'');
+  if(c.length!==6){SI.err='Type the 6-digit code from the email.';SI.bad=false;render();foCodeFocus();return;}
+  if(c===SI.lastBad){render();foCodeFocus();return;}  // the same wrong code again: no try used
+  SI.busy=true;SI.err='';SI.sent=false;render();
+  foPost('/api/auth/email/verify',{email:SI.email,code:c}).then(function(x){SI.busy=false;
+   if(!x.ok){var d=x.d||{};SI.err=d.error||'Something went wrong.';
+    if(d.left!=null){SI.bad=true;SI.lastBad=c;SI.err='That code isn’t right. '+d.left+(d.left===1?' try left.':' tries left.');}
+    if(d.locked){SI.bad=true;SI.lastBad=c;SI.locked=true;}
+    if(d.expired)SI.expired=true;
+    render();foCodeFocus();return;}
+   ME.user=x.d.user;S.sheet=null;SI={step:'start',email:'',code:'',busy:false,err:''};render();say('Signed in as '+ME.user.email+'.');foAfter();loadMine();loadMe();}).catch(function(){SI.busy=false;SI.err='No connection. Try again.';render();});};
+ // Live checks while typing, without redrawing the card (so the keyboard stays up).
+ document.addEventListener('input',function(e){var el=e.target;if(!el||!el.id)return;
+  if(el.id==='siemail'){SI.email=el.value;foEmailUi();}
+  if(el.id==='sicode'){var c=el.value.replace(/\D/g,'').slice(0,6);if(c!==el.value)el.value=c;SI.code=c;
+   if(SI.err||SI.bad||SI.sent){SI.err='';SI.bad=false;SI.sent=false;el.style.borderColor='';var m=document.getElementById('sicodemsg');if(m)m.style.display='none';}
+   if(c.length===6&&c!==SI.lastBad)A.siVerify();}});
+ // Google sign-in comes back to a fresh page: apply the welcome choice once /api/me has answered.
+ var pend=null;try{pend=localStorage.getItem('kb_after');}catch(e){}
+ if(pend==='buyer'||pend==='seller'){FO.chosen=true;var n=0,t=setInterval(function(){n++;if(ME&&ME.user){clearInterval(t);foAfter();}else if(n>40){clearInterval(t);FO.chosen=false;}},250);}
+ // First open on this phone, not signed in, landing on Picks: show the welcome card once.
+ var seen=null;try{seen=localStorage.getItem('kb_fo');}catch(e){}
+ // Automated test browsers skip it (so older tests can tap straight into the app) unless a test asks for it.
+ try{if(navigator.webdriver&&localStorage.getItem('kb_fo_test')!=='1')seen='1';}catch(e){}
+ if(!seen&&!ME.user&&!S.sheet&&S.mode==='buyer'&&S.screen==='feed'&&!PIL.code&&!(typeof PENDSHOP!=='undefined'&&PENDSHOP)&&!(typeof FQPEND!=='undefined'&&FQPEND)&&!/[?&](p|invite|orders|alerts|seller|admin|signin|welcome|shop|pilot)=/.test(location.search)){
+  S.sheet='welcome';try{localStorage.setItem('kb_fo','1');}catch(e){}}
+ else{try{localStorage.setItem('kb_fo','1');}catch(e){}}
 }
 
 function realKindBox(D){if(D.stall===undefined){D.stall=!!(MY&&MY.stall);D.stall0=D.stall;D.location=MY&&MY.location||'';D.hours=MY&&MY.hours||'';D.landmark=MY&&MY.landmark||'';D.area=MY&&MY.area||'';}
@@ -2193,18 +2302,11 @@ function sheetView(){
  if(S.sheet==='crop'&&CROPV)h+=cropSheet();
  if(S.sheet==='igsave')h+=igSheet();
  if(S.sheet==='baleForm'&&BALED)h+=baleFormSheet();
- if(S.sheet==='welcome'){var wo=function(v,ic,t,sub){return '<button data-a="welcomeGo" data-v="'+v+'" style="display:flex;gap:14px;align-items:center;width:100%;text-align:left;border:2px solid var(--ink);background:var(--card);color:var(--ink);border-radius:16px;padding:16px;margin-top:10px"><span style="font-size:30px">'+ic+'</span><span><strong style="display:block;font-size:17px">'+t+'</strong><span class="small muted">'+sub+'</span></span></button>';};
+ if(S.sheet==='welcome'&&!ME.user)h+=foWelcome();
+ else if(S.sheet==='welcome'){var wo=function(v,ic,t,sub){return '<button data-a="welcomeGo" data-v="'+v+'" style="display:flex;gap:14px;align-items:center;width:100%;text-align:left;border:2px solid var(--ink);background:var(--card);color:var(--ink);border-radius:16px;padding:16px;margin-top:10px"><span style="font-size:30px">'+ic+'</span><span><strong style="display:block;font-size:17px">'+t+'</strong><span class="small muted">'+sub+'</span></span></button>';};
   h+='<p class="serif" style="margin:0 44px 6px 0;font-size:26px;font-weight:800;line-height:1.2">Welcome to Kabati</p><p class="small" style="margin:0;line-height:1.6">You’re in. You can shop on Kabati, and you can also sell here. What would you like to do first?</p>'+wo('buyer','🛍️','Shop','Find pieces from Kenyan Instagram shops, in your size.')+wo('seller','🏷️','Sell','Your Instagram shop, organised. Free to open.')+'<p class="tiny muted" style="margin:14px 0 0;line-height:1.5">You can switch between shopping and selling any time from the ⋯ menu at the top.</p>';
  }
- if(S.sheet==='signin'){var G=ME.signIn||{};
-  h+='<p class="h2" style="margin:0 44px 4px 0">Sign in to Kabati</p><p class="small muted" style="margin:0 0 14px">No password needed.</p>'+pilotSignNote();
-  if(SI.err)h+='<p class="small" style="margin:0 0 10px;background:#FBE7E3;border-radius:12px;padding:8px 12px">'+esc(SI.err)+'</p>';
-  if(SI.step==='code'){h+='<p class="small" style="margin:0 0 8px">We sent a 6-digit code to <strong>'+esc(SI.email)+'</strong>.'+(SI.dev?' (Test code: '+esc(SI.dev)+')':'')+'</p><input id="sicode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" data-in="siCode" value="'+esc(SI.code)+'" placeholder="123456" style="width:100%;box-sizing:border-box;font:800 24px ui-monospace,monospace;letter-spacing:.3em;text-align:center;border:2px solid var(--ink);border-radius:12px;padding:12px;background:var(--card);color:var(--ink)"><button class="pill dark" style="width:100%;margin-top:10px;min-height:50px" data-a="siVerify"'+(SI.busy?' disabled':'')+'>'+(SI.busy?'Checking…':'Sign in')+'</button><button class="link tiny" style="font-weight:400;margin-top:10px" data-a="siBack">Use a different email</button>';}
-  else{h+=(G.google?'<a class="pill" href="/api/auth/google" style="display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:50px;text-decoration:none;color:var(--ink)"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.6 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-5 2.3-8.2 2.3-6.2 0-11.5-4.1-13.4-9.8l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>Continue with Google</a>':'<p class="small muted" style="margin:0">Google sign-in is being set up.</p>');
-   h+='<div class="row" style="align-items:center;gap:10px;margin:16px 0"><span style="flex:1;border-top:1px solid var(--line)"></span><span class="tiny muted">or</span><span style="flex:1;border-top:1px solid var(--line)"></span></div>';
-   h+=G.email?'<label class="lbl" for="siemail">Email</label><input id="siemail" type="email" autocomplete="email" inputmode="email" data-in="siEmail" value="'+esc(SI.email)+'" placeholder="you@example.com" style="width:100%;box-sizing:border-box;font-size:16px;border:2px solid var(--ink);border-radius:12px;padding:12px;background:var(--card);color:var(--ink)"><button class="pill dark" style="width:100%;margin-top:10px;min-height:50px" data-a="siSend"'+(SI.busy?' disabled':'')+'>'+(SI.busy?'Sending…':'Email me a code')+'</button>':'<p class="small muted" style="margin:0">Sign-in with an email code is coming soon.</p>';}
-  h+='<p class="tiny muted" style="margin:16px 0 0;line-height:1.5">By signing in, you agree to how Kabati uses your information in our <a href="/privacy.html" style="color:inherit">privacy policy</a>.</p>';
- }
+ if(S.sheet==='signin')h+=foSignSheet();
  if(S.sheet==='stillCheck'){var OP=oldPieces();h+='<p class="h2" style="margin:0 44px 4px 0">Still there?</p><p class="small muted" style="margin:0 0 10px;line-height:1.5">These pieces have been up for over 2 weeks. Pieces you don’t check get hidden from Picks after 3 days, so buyers only see what you still have.</p>'+OP.map(function(x){var v=S.stillPick[x.id]||'yes';return '<div class="row" style="flex-wrap:nowrap;gap:10px;align-items:center;padding:8px 0;border-bottom:1px dotted var(--line)"><span class="photo" style="width:40px;height:52px;flex-shrink:0;border-radius:6px;background:'+x.tone+'">'+picOf(x)+'</span><span class="small" style="flex:1;min-width:0"><strong>'+esc(x.name)+'</strong><br><span class="tiny muted">#'+esc(x.code)+' · up '+Math.round(x.hours/24)+' days</span></span><span class="row" style="gap:4px;flex-wrap:nowrap">'+chip(v==='yes','Still here','stillT',x.id+'|yes')+chip(v==='sold','Sold','stillT',x.id+'|sold')+'</span></div>';}).join('')+'<button class="pill dark" style="width:100%;margin-top:12px;min-height:50px" data-a="stillSave">Done</button>';}
  if(S.sheet==='soldRep'){var SD=S.srDraft;var it=byId(SD.id)||{};h+='<p class="h2" style="margin:0 44px 4px 0">Is this piece already sold?</p><p class="small muted" style="margin:0 0 12px">'+esc(it.name||'')+' · #'+esc(it.code||'')+'. We’ll ask the shop to check straight away.</p><span class="lbl">How do you know?</span><div class="stack" style="gap:6px">'+['Saw “sold” on Instagram','The shop told me','I tried to buy it','Something else'].map(function(w){return '<button class="pill'+(SD.why===w?' on':'')+'" aria-pressed="'+(SD.why===w)+'" style="text-align:left" data-a="srWhy" data-v="'+esc(w)+'">'+(SD.why===w?'✓ ':'')+esc(w)+'</button>';}).join('')+'</div>'+(SD.why?'<label class="lbl" for="srn" style="margin-top:10px">Anything to add? (optional)</label><input id="srn" type="text" maxlength="120" data-in="srDraft.note" value="'+esc(SD.note||'')+'" placeholder="e.g. Comment from the shop at 2pm">':'')+'<button class="pill dark" style="width:100%;margin-top:14px;min-height:50px'+(SD.why?'':';opacity:.45')+'" data-a="srSend">Report as sold</button><p class="tiny muted" style="margin:8px 0 0;text-align:center">Only report pieces you think are gone. False reports are ignored.</p>';}
  if(S.sheet==='allPicks'){var PL=feedList();var FV=favShops();var cur=S.sort==='low'?'low':S.pickSort;var nFav=PL.filter(function(x){return FV[x.shop];}).length;
@@ -2887,11 +2989,11 @@ document.addEventListener('input',function(e){if(e.target&&e.target.id==='svr'){
 document.addEventListener('change',function(e){var el=e.target;if(!(el&&el.getAttribute&&el.getAttribute('data-file')==='logo'&&el.files&&el.files[0]&&S.spDraft))return;var fr=new FileReader();fr.onload=function(){var im=new Image();im.onload=function(){var n=192,c=document.createElement('canvas');c.width=n;c.height=n;var x=c.getContext('2d');var sc=Math.max(n/im.width,n/im.height);var w=im.width*sc,h2=im.height*sc;x.fillStyle='#fff';x.fillRect(0,0,n,n);x.drawImage(im,(n-w)/2,(n-h2)/2,w,h2);S.spDraft.logo=c.toDataURL('image/jpeg',0.85);render();};im.src=fr.result;};fr.readAsDataURL(el.files[0]);el.value='';});
 document.addEventListener('toggle',function(e){var el=e.target;if(el&&el.getAttribute&&el.getAttribute('data-det')){S.det=S.det||{};S.det[el.getAttribute('data-det')]=el.open;}},true);
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&S.sheet){set({sheet:null});}if(S.mode==='buyer'&&S.screen==='feed'&&!S.sheet&&document.activeElement.tagName!=='INPUT'){if(e.key==='ArrowRight')flip(1);if(e.key==='ArrowLeft')flip(-1);}});
-if(ME.user&&ME.user.welcome&&!S.sheet)S.sheet='welcome';loadLearned();NOTES.length=0;(function(){var c=function(o){Object.keys(o||{}).forEach(function(k){if(Number(k)<100000)delete o[k];});};c(S.reactions);c(S.offers);c(S.watch);if(S.followed)delete S.followed.mtumba_queen;var q=new URLSearchParams(location.search);if(q.get('alerts')){S.mode='buyer';S.screen='alerts';S.sheet=null;history.replaceState(null,'',location.pathname);}})();document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&ME.user){loadNotes();reloadOrders();}});S.preqs=[];S.sOrders=[];S.orders=[];S.sQs=[];S.holds={};if(!S.payReal){S.pay.num='';S.pay.name='';S.payReal=1;}(function(){var q=new URLSearchParams(location.search),pc=q.get('p');if(pc&&/^[A-Z0-9]{6}$/.test(pc)){history.replaceState(null,'',location.pathname);setTimeout(function(){openPayLink(pc);},300);}if(q.get('orders')){S.mode='buyer';S.screen='purchases';S.sheet=null;history.replaceState(null,'',location.pathname);}})();document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&ME.user&&MY&&(MY.waCode||(MY.igIn&&MY.igState!=='ok')))loadMine();});
+if(ME.user&&ME.user.welcome&&!S.sheet&&!FO.chosen)S.sheet='welcome';loadLearned();NOTES.length=0;(function(){var c=function(o){Object.keys(o||{}).forEach(function(k){if(Number(k)<100000)delete o[k];});};c(S.reactions);c(S.offers);c(S.watch);if(S.followed)delete S.followed.mtumba_queen;var q=new URLSearchParams(location.search);if(q.get('alerts')){S.mode='buyer';S.screen='alerts';S.sheet=null;history.replaceState(null,'',location.pathname);}})();document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&ME.user){loadNotes();reloadOrders();}});S.preqs=[];S.sOrders=[];S.orders=[];S.sQs=[];S.holds={};if(!S.payReal){S.pay.num='';S.pay.name='';S.payReal=1;}(function(){var q=new URLSearchParams(location.search),pc=q.get('p');if(pc&&/^[A-Z0-9]{6}$/.test(pc)){history.replaceState(null,'',location.pathname);setTimeout(function(){openPayLink(pc);},300);}if(q.get('orders')){S.mode='buyer';S.screen='purchases';S.sheet=null;history.replaceState(null,'',location.pathname);}})();document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&ME.user&&MY&&(MY.waCode||(MY.igIn&&MY.igState!=='ok')))loadMine();});
 (function(){var q=new URLSearchParams(location.search),iv=q.get('invite');if(iv&&/^[a-z0-9._]{2,30}$/.test(iv)){INVITED=iv;S.sheet='invited';history.replaceState(null,'',location.pathname);}})();
 var WPREVIEW=/[?&]welcome=1/.test(location.search);if(WPREVIEW){S.sheet='welcome';history.replaceState(null,'',location.pathname);}
 (function(){var q=new URLSearchParams(location.search);var r=q.get('signin');if(r==='ok'&&!ME.user){var ap=document.getElementById('app');if(ap){ap.style.visibility='hidden';setTimeout(function(){ap.style.visibility='';},3000);}}})();
-installTrust();installPlans();installRider();installErrors();installPilot();installSeller();installFeedPages();
+installTrust();installPlans();installRider();installErrors();installPilot();installSeller();installFeedPages();installFirstOpen();
 realReset();
 render();
 (function(){var q=new URLSearchParams(location.search);var r=q.get('signin');if(r){history.replaceState(null,'',location.pathname);if(r==='ok'){SIGNOK=true;return;}setTimeout(function(){say(r==='unavailable'?'Google sign-in isn’t set up yet.':'Sign-in didn’t work. Please try again.');},300);}})();

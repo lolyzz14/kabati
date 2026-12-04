@@ -16,7 +16,7 @@ with sync_playwright() as p:
         c('[data-a=openMode]'); c('[data-a=setMode][data-v=seller]'); pg.wait_for_timeout(600); pg.locator('[data-a=sNav][data-v=home]').first.click(); pg.wait_for_timeout(900)
     def api(path, method='GET', body=None): return pg.evaluate("([p,m,b])=>fetch(p,{method:m,headers:{'content-type':'application/json'},body:b?JSON.stringify(b):undefined}).then(async r=>({status:r.status,...(await r.json())}))", [path, method, body])
     c('[data-a=openMode]'); c('[data-a=signInOpen]'); pg.fill('#siemail', 'balepro@x.com'); c('[data-a=siSend]'); pg.wait_for_timeout(500)
-    code = pg.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]; pg.fill('#sicode', code); c('[data-a=siVerify]'); pg.wait_for_timeout(1200)
+    code = pg.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]; pg.fill('#sicode', code); pg.wait_for_timeout(300); pg.wait_for_timeout(1200)
     api('/api/myshop', 'POST', {'name': 'Bale Pro Shop', 'county': 'Nairobi', 'place': 'Nairobi', 'placeKind': 'c', 'cons': ''})
 
     # Free shop: open two bales, link pieces, sell some

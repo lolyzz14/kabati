@@ -7,7 +7,7 @@ with sync_playwright() as p:
     pg.goto('http://localhost:8787/'); pg.wait_for_timeout(1200)
     def c(sel, n=0): pg.locator(sel).nth(n).click(); pg.wait_for_timeout(450)
     c('[data-a=openMode]'); c('[data-a=signInOpen]'); pg.fill('#siemail','x@example.com'); c('[data-a=siSend]'); pg.wait_for_timeout(500)
-    code=pg.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]; pg.fill('#sicode',code); c('[data-a=siVerify]'); pg.wait_for_timeout(1500)
+    code=pg.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]; pg.fill('#sicode',code); pg.wait_for_timeout(300); pg.wait_for_timeout(1500)
     print('shown:', pg.locator('[data-a=welcomeGo]').count())
     c('[data-a=closeSheet]') if pg.locator('[data-a=closeSheet]').count() else pg.keyboard.press('Escape')
     pg.wait_for_timeout(400); print('closed:', pg.locator('[data-a=welcomeGo]').count())

@@ -14,7 +14,7 @@ with sync_playwright() as p:
     c('[data-a=signInOpen]'); pg.screenshot(path='/tmp/cf2.png')
     pg.fill('#siemail','19kabati88@gmail.com'); c('[data-a=siSend]'); pg.wait_for_timeout(600)
     code=pg.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]
-    pg.fill('#sicode', code); c('[data-a=siVerify]'); pg.wait_for_timeout(800); print(toast())
+    pg.fill('#sicode', code); pg.wait_for_timeout(300); pg.wait_for_timeout(800); print(toast())
     c('[data-a=openMode]'); print('admin option (admin):', pg.locator('[data-a=setMode][data-v=admin]').count())
     pg.screenshot(path='/tmp/cf3.png')
     c('[data-a=setMode][data-v=admin]'); print('admin view:', pg.locator('[data-a=aView]').count()>0)

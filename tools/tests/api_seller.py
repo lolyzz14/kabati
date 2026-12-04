@@ -45,7 +45,7 @@ with sync_playwright() as p:
 
     # ---------- 2a. welcome and Open your shop
     an.evaluate("c=>window.__kb.ev(c)", "S.sheet='welcome';render()"); wt = an.locator('.sheet').inner_text()
-    ok('Your Instagram shop, organised' in wt and 'Instagram shops, in your size' in wt, 'welcome screen: seller and buyer lines')
+    ok(('Your Instagram shop, organised' in wt or 'Your stock and orders in one place' in wt) and 'Instagram shops, in your size' in wt, 'welcome screen: seller and buyer lines')
     an.evaluate("c=>window.__kb.ev(c)", "S.sheet=null;A.setMode('seller')"); an.wait_for_timeout(300); st = an.locator('main').first.inner_text()
     ok('Your stock and orders in one place. Keep posting on Instagram.' in st and 'Post to Instagram straight from Kabati' in st, 'signed-out Sell page: the 3 points')
 

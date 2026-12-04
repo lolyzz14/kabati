@@ -9,7 +9,7 @@ function plInput(k,ph,type,extra){return '<input type="'+(type||'text')+'" data-
 
 // ---- the pilot notice (9B): a small line on the Picks feed and the seller home.
 function pilotLine(){if(!plOn()||!ME.pilot.notice)return '';
- return '<div class="wrap" style="margin-top:8px"><p class="tiny" style="margin:0;background:var(--sand);border-radius:10px;padding:7px 12px;line-height:1.5">🧪 Kabati pilot – things may change. <button class="link tiny" style="padding:0" data-a="fbOpen">Send feedback ›</button></p></div>';}
+ return '<div class="wrap" style="margin-top:8px;margin-bottom:14px"><p class="tiny" style="margin:0;background:var(--sand);border-radius:10px;padding:7px 12px;line-height:1.5">🧪 Kabati pilot – things may change. <button class="link tiny" style="padding:0" data-a="fbOpen">Send feedback ›</button></p></div>';}
 
 // ---- sign-in sheet: while Google's test list is needed, explain "Access blocked" and offer Join.
 function pilotSignNote(){if(!plOn()||!ME.pilot.listMode)return '';

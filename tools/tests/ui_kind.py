@@ -9,7 +9,7 @@ with sync_playwright() as p:
         def c(sel, n=0): pg.locator(sel).nth(n).click(); pg.wait_for_timeout(450)
         def toast(): return pg.locator('.toast').inner_text() if pg.locator('.toast').count() else None
         c('[data-a=openMode]'); c('[data-a=signInOpen]'); pg.fill('#siemail',email); c('[data-a=siSend]'); pg.wait_for_timeout(500)
-        code=pg.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]; pg.fill('#sicode',code); c('[data-a=siVerify]'); pg.wait_for_timeout(900)
+        code=pg.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]; pg.fill('#sicode',code); pg.wait_for_timeout(300); pg.wait_for_timeout(900)
         c('[data-a=openMode]'); c('[data-a=setMode][data-v=seller]'); pg.wait_for_timeout(600)
         print(kind,'question:', pg.locator('[data-a=shopKind]').count())
         if kind=='stall': pg.screenshot(path='/tmp/k1.png')

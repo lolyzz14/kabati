@@ -7,7 +7,7 @@ def signin(b, email):
     pg = b.new_page(); pg.goto(BASE); pg.wait_for_timeout(900)
     def c(sel, n=0): pg.locator(sel).nth(n).click(); pg.wait_for_timeout(300)
     c('[data-a=openMode]'); c('[data-a=signInOpen]'); pg.fill('#siemail', email); c('[data-a=siSend]'); pg.wait_for_timeout(400)
-    code = pg.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]; pg.fill('#sicode', code); c('[data-a=siVerify]'); pg.wait_for_timeout(900)
+    code = pg.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]; pg.fill('#sicode', code); pg.wait_for_timeout(300); pg.wait_for_timeout(900)
     f = lambda path, method='GET', body=None: pg.evaluate("([p,m,b])=>fetch(p,{method:m,headers:{'content-type':'application/json'},body:b?JSON.stringify(b):undefined}).then(async r=>({status:r.status,...(await r.json())}))", [path, method, body])
     return f, pg
 def sql(q):

@@ -15,7 +15,7 @@ with sync_playwright() as p:
     c('[data-a=openMode]'); c('[data-a=signInOpen]')
     pg.fill('#siemail','seller1@example.com'); c('[data-a=siSend]'); pg.wait_for_timeout(600)
     code=pg.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]
-    pg.fill('#sicode', code); c('[data-a=siVerify]'); pg.wait_for_timeout(1000)
+    pg.fill('#sicode', code); pg.wait_for_timeout(300); pg.wait_for_timeout(1000)
     c('[data-a=openMode]'); c('[data-a=setMode][data-v=seller]'); pg.wait_for_timeout(600)
     pg.screenshot(path='/tmp/s2_open.png', full_page=True)
     print('open shop form:', pg.locator('[data-a=shopOpen]').count())

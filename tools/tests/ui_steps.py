@@ -9,7 +9,7 @@ with sync_playwright() as p:
     def toast(): return pg.locator('.toast').inner_text() if pg.locator('.toast').count() else None
     api=lambda path,method='GET',body=None: pg.evaluate("([p,m,b])=>fetch(p,{method:m,headers:{'content-type':'application/json'},body:b?JSON.stringify(b):undefined}).then(async r=>({status:r.status,...(await r.json())}))",[path,method,body])
     c('[data-a=openMode]'); c('[data-a=signInOpen]'); pg.fill('#siemail','steps@x.com'); c('[data-a=siSend]'); pg.wait_for_timeout(500)
-    code=pg.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]; pg.fill('#sicode',code); c('[data-a=siVerify]'); pg.wait_for_timeout(1500)
+    code=pg.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]; pg.fill('#sicode',code); pg.wait_for_timeout(300); pg.wait_for_timeout(1500)
     c('[data-a=welcomeGo][data-v=seller]'); print('bar on question:', pg.locator('text=/3 steps before you can start selling/').count())
     pg.screenshot(path='/tmp/st1.png')
     c('[data-a=shopKind][data-v=online]'); pg.fill('#shn','Steps Shop'); pg.click('#shc'); pg.keyboard.type('juja',delay=30); pg.wait_for_timeout(250); c('[data-a=placePick]'); c('[data-a=shopOpen]'); pg.wait_for_timeout(1300)
@@ -24,7 +24,7 @@ with sync_playwright() as p:
     ad=b.new_page(); ad.goto(BASE); ad.wait_for_timeout(1200)
     for sel in ['[data-a=openMode]','[data-a=signInOpen]']: ad.locator(sel).first.click(); ad.wait_for_timeout(400)
     ad.fill('#siemail','19kabati88@gmail.com'); ad.locator('[data-a=siSend]').click(); ad.wait_for_timeout(600)
-    ad.fill('#sicode',ad.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]); ad.locator('[data-a=siVerify]').click(); ad.wait_for_timeout(1500)
+    ad.fill('#sicode',ad.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]); ad.wait_for_timeout(1500)
     aa=lambda path,method='GET',body=None: ad.evaluate("([p,m,b])=>fetch(p,{method:m,headers:{'content-type':'application/json'},body:b?JSON.stringify(b):undefined}).then(r=>r.json())",[path,method,body])
     k=[x for x in aa('/api/admin/paychecks')['list'] if x['shop']=='Steps Shop'][0]['key']; print('admin ok:', aa('/api/admin/paychecks','POST',{'key':k,'ok':True}).get('ok'))
     pg.bring_to_front(); pg.reload(); pg.wait_for_timeout(2000); c('[data-a=openMode]'); c('[data-a=setMode][data-v=seller]'); pg.wait_for_timeout(800)

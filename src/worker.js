@@ -305,11 +305,13 @@ async function api(request, env, url, ctx) {
     if (!email || code.length !== 6) return json({ error: 'Type the 6-digit code from the email.' }, 400);
     const row = await env.DB.prepare('SELECT rowid, * FROM email_codes WHERE email = ? AND expires_at > ? ORDER BY created_at DESC LIMIT 1')
       .bind(email, now()).first();
-    if (!row) return json({ error: 'That code has run out. Ask for a new one.' }, 400);
-    if (row.tries >= 5) return json({ error: 'Too many wrong tries. Ask for a new code.' }, 429);
+    if (!row) return json({ error: 'That code has run out.', expired: true }, 400);
+    if (row.tries >= 5) return json({ error: 'Too many wrong tries.', locked: true }, 429);
     if (row.code_hash !== await sha256(email + ':' + code)) {
       await env.DB.prepare('UPDATE email_codes SET tries = tries + 1 WHERE rowid = ?').bind(row.rowid).run();
-      return json({ error: 'That code isn’t right.' }, 400);
+      const left = Math.max(0, 4 - row.tries);
+      if (!left) return json({ error: 'Too many wrong tries.', locked: true }, 429);
+      return json({ error: 'That code isn’t right.', left }, 400);
     }
     await env.DB.prepare('DELETE FROM email_codes WHERE email = ?').bind(email).run();
     const u = await findOrCreateUser(env, email);

@@ -11,7 +11,7 @@ with sync_playwright() as p:
     pg.goto(BASE); pg.wait_for_timeout(1200)
     def c(sel, n=0): pg.locator(sel).nth(n).click(); pg.wait_for_timeout(350)
     c('[data-a=openMode]'); c('[data-a=signInOpen]'); pg.fill('#siemail','batch@x.com'); c('[data-a=siSend]'); pg.wait_for_timeout(500)
-    code=pg.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]; pg.fill('#sicode',code); c('[data-a=siVerify]'); pg.wait_for_timeout(1500)
+    code=pg.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]; pg.fill('#sicode',code); pg.wait_for_timeout(300); pg.wait_for_timeout(1500)
     c('[data-a=welcomeGo][data-v=seller]'); c('[data-a=shopKind][data-v=online]'); pg.fill('#shn','Batch Shop'); pg.click('#shc'); pg.keyboard.type('juja',delay=30); pg.wait_for_timeout(250); c('[data-a=placePick]'); c('[data-a=shopOpen]'); pg.wait_for_timeout(1200)
     c('[data-a=stockAdd]'); pg.set_input_files('#spb', files); pg.wait_for_timeout(5000)
     print('pieces found:', [x.inner_text().split('\n')[0] for x in pg.locator('main .card strong').all()])

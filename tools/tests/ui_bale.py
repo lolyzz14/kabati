@@ -9,7 +9,7 @@ with sync_playwright() as p:
     def c(sel, n=0): pg.locator(sel).nth(n).click(); pg.wait_for_timeout(400)
     def api(path, method='GET', body=None): return pg.evaluate("([p,m,b])=>fetch(p,{method:m,headers:{'content-type':'application/json'},body:b?JSON.stringify(b):undefined}).then(r=>r.json())",[path,method,body])
     c('[data-a=openMode]'); c('[data-a=signInOpen]'); pg.fill('#siemail','bale@x.com'); c('[data-a=siSend]'); pg.wait_for_timeout(500)
-    code=pg.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]; pg.fill('#sicode',code); c('[data-a=siVerify]'); pg.wait_for_timeout(1500)
+    code=pg.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]; pg.fill('#sicode',code); pg.wait_for_timeout(300); pg.wait_for_timeout(1500)
     c('[data-a=welcomeGo][data-v=seller]'); c('[data-a=shopKind][data-v=online]'); pg.fill('#shn','Bale Shop'); pg.click('#shc'); pg.keyboard.type('juja',delay=30); pg.wait_for_timeout(250); c('[data-a=placePick]'); c('[data-a=shopOpen]'); pg.wait_for_timeout(1300)
     print('home empty card:', pg.locator('text=/Track your bales/').count())
     c('[data-a=baleNew]'); pg.fill('#bc','3000'); pg.fill('#bx','500'); pg.fill('#bt','Ladies tops'); c('[data-a=baleGrade][data-v="Grade A"]'); pg.fill('#bs','Mama Njeri'); pg.fill('#bp','20')

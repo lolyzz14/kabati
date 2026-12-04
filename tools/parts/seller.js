@@ -6,10 +6,11 @@ var SM_HEAD='Your Instagram shop, organised',
  SM_ACT='Upload once. Track every piece and order. Post to Instagram from here.',
  SM_BUY='Find clothes from Instagram shops in your size. Prices shown, sold pieces marked, pay the shop directly.';
 var SM={just:null};
+var SM_PTS=[['📦','Upload once. Always know what’s sold and what’s left.'],['🧾','Orders and payments in one list'],['📸','Post to Instagram straight from Kabati']];
 
 // The 3 points, at the start of "Open your shop" (and on the signed-out Sell page).
 function smPoints(){return '<div class="card stack" style="gap:8px;background:var(--sand);border:none;margin-top:10px"><p class="small" style="margin:0;font-weight:800;line-height:1.5">'+esc(SM_SHOP)+'</p>'
- +[['📦','Upload your pieces once and see what’s left'],['🧾','Orders and payments in one list'],['📸','Post to Instagram straight from Kabati']].map(function(p){return '<p class="small" style="margin:0;line-height:1.5;display:flex;gap:8px"><span>'+p[0]+'</span><span>'+p[1]+'</span></p>';}).join('')+'</div>';}
+ +SM_PTS.map(function(p){return '<p class="small" style="margin:0;line-height:1.5;display:flex;gap:8px"><span>'+p[0]+'</span><span>'+p[1]+'</span></p>';}).join('')+'</div>';}
 
 // The numbers for "This week" (last 7 days), from what the app already has: no extra requests.
 function smWeek(){var wk=Date.now()-7*864e5,st=S.stock||[],os=S.sOrders||[];

@@ -9,7 +9,7 @@ with sync_playwright() as p:
     def c(sel, n=0): pg.locator(sel).nth(n).click(); pg.wait_for_timeout(400)
     def toast(): return pg.locator('.toast').inner_text() if pg.locator('.toast').count() else None
     c('[data-a=openMode]'); c('[data-a=signInOpen]'); pg.fill('#siemail','sw@x.com'); c('[data-a=siSend]'); pg.wait_for_timeout(500)
-    code=pg.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]; pg.fill('#sicode',code); c('[data-a=siVerify]'); pg.wait_for_timeout(1500)
+    code=pg.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]; pg.fill('#sicode',code); pg.wait_for_timeout(300); pg.wait_for_timeout(1500)
     c('[data-a=welcomeGo][data-v=seller]'); c('[data-a=shopKind][data-v=stall]'); pg.fill('#shn','Gikomba Gems')
     pg.click('#shc'); pg.keyboard.type('pumwani',delay=30); pg.wait_for_timeout(250); c('[data-a=placePick]')
     pg.fill('#sha','Gikomba Market'); pg.fill('#shl','Stall 214, Lane 3'); pg.fill('#sho','Mon–Sat 7am–5pm'); c('[data-a=shopOpen]'); pg.wait_for_timeout(1300)

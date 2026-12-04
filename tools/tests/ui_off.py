@@ -9,7 +9,7 @@ with sync_playwright() as p:
     pg.goto(BASE); pg.wait_for_timeout(1200)
     def c(sel, n=0): pg.locator(sel).nth(n).click(); pg.wait_for_timeout(400)
     c('[data-a=openMode]'); c('[data-a=signInOpen]'); pg.fill('#siemail','off@x.com'); c('[data-a=siSend]'); pg.wait_for_timeout(500)
-    code=pg.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]; pg.fill('#sicode',code); c('[data-a=siVerify]'); pg.wait_for_timeout(1500)
+    code=pg.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]; pg.fill('#sicode',code); pg.wait_for_timeout(300); pg.wait_for_timeout(1500)
     c('[data-a=welcomeGo][data-v=buyer]'); pg.locator('[data-a=nav][data-v=alerts]').click(); pg.wait_for_timeout(600)
     print('turn on shown:', pg.locator('[data-a=pushEnable]').count())
     c('[data-a=pushEnable]'); pg.wait_for_timeout(2500)

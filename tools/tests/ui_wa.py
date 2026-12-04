@@ -7,7 +7,7 @@ with sync_playwright() as p:
         pg.goto('http://localhost:8787/'); pg.wait_for_timeout(1200)
         def c(sel, n=0): pg.locator(sel).nth(n).click(); pg.wait_for_timeout(400)
         c('[data-a=openMode]'); c('[data-a=signInOpen]'); pg.fill('#siemail',email); c('[data-a=siSend]'); pg.wait_for_timeout(500)
-        code=pg.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]; pg.fill('#sicode',code); c('[data-a=siVerify]'); pg.wait_for_timeout(1500)
+        code=pg.locator('text=/Test code/').inner_text().split('Test code: ')[1][:6]; pg.fill('#sicode',code); pg.wait_for_timeout(300); pg.wait_for_timeout(1500)
         c('[data-a=welcomeGo][data-v=seller]'); c('[data-a=shopKind][data-v=online]'); pg.fill('#shn','WA '+email[:3])
         pg.click('#shc'); pg.keyboard.type('juja',delay=30); pg.wait_for_timeout(250); c('[data-a=placePick]')
         if cc: pg.select_option('select[data-in="shopD.waC"]', cc); pg.wait_for_timeout(300)
