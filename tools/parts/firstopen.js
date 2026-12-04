@@ -66,11 +66,12 @@ function foPost(u,b){return fetch(u,{method:'POST',credentials:'same-origin',hea
 
 // TEST ONLY (Liz, 4 Dec 2026): remove after testing. Opening /?welcome=again shows the welcome card again and makes
 // this phone show "↺ Show welcome again (test)" at the bottom of Picks while signed out. Other visitors never see it.
-function foTester(){try{return localStorage.getItem('kb_fo_tester')==='1';}catch(e){return false;}}
+function foTester(){try{if(ME.user&&ME.user.admin)localStorage.setItem('kb_fo_tester','1');return localStorage.getItem('kb_fo_tester')==='1';}catch(e){return false;}}
 function foTestLink(){return foTester()&&!ME.user&&S.mode==='buyer'&&S.screen==='feed'?'<p style="margin:14px 0 0;text-align:center"><button class="link tiny" style="font-weight:400" data-a="foAgain">↺ Show welcome again (test)</button></p>':'';}
 
 function installFirstOpen(){
- A.foAgain=function(){if(ME.user){say('Sign out first to see the welcome card.');return;}FO.from=null;FO.back=false;S.sheet='welcome';render();};
+ var _so=A.signOut;A.signOut=function(){foTester();return _so.apply(this,arguments);};
+ A.foAgain=function(){if(ME.user){say('Sign out first to see the welcome card.');return;}FO.from=null;FO.back=false;S.mode='buyer';S.screen='feed';S.sheet='welcome';render();};
  var again=/[?&]welcome=again\b/.test(location.search);
  if(again){try{localStorage.setItem('kb_fo_tester','1');localStorage.removeItem('kb_fo');}catch(e){}try{history.replaceState(null,'',location.pathname);}catch(e){}}
  var fresh=function(){return {code:'',bad:false,lastBad:'',locked:false,expired:false,sent:false};};
@@ -111,5 +112,6 @@ function installFirstOpen(){
  try{if(navigator.webdriver&&localStorage.getItem('kb_fo_test')!=='1'&&!again)seen='1';}catch(e){}
  if(!seen&&!ME.user&&!S.sheet&&S.mode==='buyer'&&S.screen==='feed'&&!PIL.code&&!(typeof PENDSHOP!=='undefined'&&PENDSHOP)&&!(typeof FQPEND!=='undefined'&&FQPEND)&&(again||!/[?&](p|invite|orders|alerts|seller|admin|signin|welcome|shop|pilot)=/.test(location.search))){
   S.sheet='welcome';try{localStorage.setItem('kb_fo','1');}catch(e){}}
+ else if(again&&!ME.user){S.mode='buyer';S.screen='feed';S.sheet='welcome';}  // test address: show it whatever else is saved on the phone
  else{try{localStorage.setItem('kb_fo','1');}catch(e){}}
 }

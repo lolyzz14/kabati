@@ -320,7 +320,7 @@ function placeBox(D,inKey,target,label,id){var picked=!!D.pick,res=picked?[]:plF
  else h+='<p class="tiny muted" style="margin:0">Then tap it in the list. Every ward in Kenya is here.</p>';
  return h+'</div>';}
 function plPickFrom(v){var n=Number(v);if(n<0){var ci=-1-n;return {n:COUNTIES[ci],c:ci,cons:'',k:'c'};}var p=PLACES[n];return p?{n:p[0],c:p[1],cons:p[2],k:p[3]}:null;}
-var KBUILD='04 Dec 09:52';var REAL=true,REALOK=false,MY=null,MYLOADED=false,FULL={},SHOPDRAFT={ig:'',name:'',city:'',pick:null,area:'',wa:'',waC:'KE'},SHOPBUSY=false;
+var KBUILD='04 Dec 09:58';var REAL=true,REALOK=false,MY=null,MYLOADED=false,FULL={},SHOPDRAFT={ig:'',name:'',city:'',pick:null,area:'',wa:'',waC:'KE'},SHOPBUSY=false;
 function api(path,opts){opts=opts||{};opts.credentials='same-origin';if(opts.body&&typeof opts.body!=='string'&&!(opts.body instanceof Blob)){opts.headers=Object.assign({'content-type':'application/json'},opts.headers||{});opts.body=JSON.stringify(opts.body);}return fetch(path,opts).then(function(r){return r.json().catch(function(){return {};}).then(function(d){if(!r.ok)throw new Error(d.error||(r.status>=500?'Kabati is having a problem. Try again in a minute.':r.status===429?'Too many tries. Wait a minute and try again.':'Something went wrong. Please try again.'));return d;});},function(){throw new Error(navigator.onLine===false?'No internet connection. Check it and try again.':'Couldn’t reach Kabati. Check your internet and try again.');});}
 function realShop(sh){return {handle:sh.ig?'@'+sh.ig:(sh.name||sh.handle),name:sh.name,code:sh.code,since:String(sh.since),area:sh.area||'',location:(function(){var lb=sh.place&&sh.place!==sh.city?sh.place+', '+sh.city:sh.city;return sh.stall?[sh.location,sh.area&&sh.area!==sh.place?sh.area:'',lb].filter(Boolean).join(', '):(lb?'Online only · sends from '+lb:'');})(),igName:sh.ig||'',switched:sh.switched||null,waNum:sh.wa||'',waOk:!!sh.waOk,hours:sh.hours||'',landmark:sh.landmark||'',deliv:[],delivery:'',buyers:0,back:0,sales:0,level:'New',stall:!!sh.stall,ig:!!sh.ig,wa:!!sh.wa,waNum:sh.wa||'',reviewsOn:true,reviews:[],real:true};}
 function realMeta(sh){return {city:sh.place&&sh.place!==sh.city?sh.place+', '+sh.city:(sh.city||'Nairobi'),days:sh.days||['mon','tue','wed','thu','fri','sat'],cutoff:sh.cutoff||'',showArea:!!sh.stall&&sh.showArea!==false,logo:sh.logo||'',col:'#1A1410'};}
@@ -1960,11 +1960,12 @@ function foPost(u,b){return fetch(u,{method:'POST',credentials:'same-origin',hea
 
 // TEST ONLY (Liz, 4 Dec 2026): remove after testing. Opening /?welcome=again shows the welcome card again and makes
 // this phone show "↺ Show welcome again (test)" at the bottom of Picks while signed out. Other visitors never see it.
-function foTester(){try{return localStorage.getItem('kb_fo_tester')==='1';}catch(e){return false;}}
+function foTester(){try{if(ME.user&&ME.user.admin)localStorage.setItem('kb_fo_tester','1');return localStorage.getItem('kb_fo_tester')==='1';}catch(e){return false;}}
 function foTestLink(){return foTester()&&!ME.user&&S.mode==='buyer'&&S.screen==='feed'?'<p style="margin:14px 0 0;text-align:center"><button class="link tiny" style="font-weight:400" data-a="foAgain">↺ Show welcome again (test)</button></p>':'';}
 
 function installFirstOpen(){
- A.foAgain=function(){if(ME.user){say('Sign out first to see the welcome card.');return;}FO.from=null;FO.back=false;S.sheet='welcome';render();};
+ var _so=A.signOut;A.signOut=function(){foTester();return _so.apply(this,arguments);};
+ A.foAgain=function(){if(ME.user){say('Sign out first to see the welcome card.');return;}FO.from=null;FO.back=false;S.mode='buyer';S.screen='feed';S.sheet='welcome';render();};
  var again=/[?&]welcome=again\b/.test(location.search);
  if(again){try{localStorage.setItem('kb_fo_tester','1');localStorage.removeItem('kb_fo');}catch(e){}try{history.replaceState(null,'',location.pathname);}catch(e){}}
  var fresh=function(){return {code:'',bad:false,lastBad:'',locked:false,expired:false,sent:false};};
@@ -2005,6 +2006,7 @@ function installFirstOpen(){
  try{if(navigator.webdriver&&localStorage.getItem('kb_fo_test')!=='1'&&!again)seen='1';}catch(e){}
  if(!seen&&!ME.user&&!S.sheet&&S.mode==='buyer'&&S.screen==='feed'&&!PIL.code&&!(typeof PENDSHOP!=='undefined'&&PENDSHOP)&&!(typeof FQPEND!=='undefined'&&FQPEND)&&(again||!/[?&](p|invite|orders|alerts|seller|admin|signin|welcome|shop|pilot)=/.test(location.search))){
   S.sheet='welcome';try{localStorage.setItem('kb_fo','1');}catch(e){}}
+ else if(again&&!ME.user){S.mode='buyer';S.screen='feed';S.sheet='welcome';}  // test address: show it whatever else is saved on the phone
  else{try{localStorage.setItem('kb_fo','1');}catch(e){}}
 }
 
