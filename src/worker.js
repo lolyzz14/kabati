@@ -18,6 +18,28 @@ import { sellerWeekly, isWeeklyRun } from './seller.js';
 
 const SESSION_DAYS = 90;
 const CODE_MINUTES = 10;
+// The sign-in code email (4 Dec 2026): a plain-text copy plus a simple branded version (no pictures, one link to
+// kabati.co.ke), which mail filters such as Yahoo's trust more than a bare line. REPLY_TO (optional setting) adds a
+// Reply-To address once Kabati has an inbox people can write to (e.g. hello@kabati.co.ke).
+function codeEmail(code, env) {
+  const text = `Your Kabati sign-in code is ${code}\n\nType it in Kabati to sign in. It works for ${CODE_MINUTES} minutes.\n\nIf you didn’t ask for this code, you can ignore this email. Someone may have typed your email by mistake.\n\nKabati: clothes from Kenyan Instagram shops, in your size.\nhttps://kabati.co.ke`;
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Your Kabati code</title></head>
+<body style="margin:0;padding:0;background:#FBF7F0;color:#1A1410;font-family:Arial,Helvetica,sans-serif">
+<div style="display:none;max-height:0;overflow:hidden">Your sign-in code is ${code}. It works for ${CODE_MINUTES} minutes.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FBF7F0"><tr><td align="center" style="padding:28px 16px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px;background:#FFFFFF;border:1px solid #D8CDBE;border-radius:16px">
+<tr><td style="padding:24px 24px 4px;font-family:Georgia,'Times New Roman',serif;font-size:30px;font-weight:bold;color:#1A1410">Kabati</td></tr>
+<tr><td style="padding:8px 24px 0;font-size:16px;line-height:1.5">Here’s your code to sign in to Kabati:</td></tr>
+<tr><td style="padding:16px 24px"><div style="background:#F1EADF;border-radius:12px;padding:16px;text-align:center;font-family:'Courier New',Courier,monospace;font-size:34px;font-weight:bold;letter-spacing:8px;color:#1A1410">${code}</div></td></tr>
+<tr><td style="padding:0 24px;font-size:14px;line-height:1.6;color:#1A1410">Type it in Kabati. It works for ${CODE_MINUTES} minutes.</td></tr>
+<tr><td style="padding:14px 24px 22px;font-size:13px;line-height:1.6;color:#6B5D50">If you didn’t ask for this code, you can ignore this email. Someone may have typed your email by mistake.</td></tr>
+</table>
+<p style="max-width:440px;margin:14px auto 0;font-size:12px;line-height:1.6;color:#6B5D50;text-align:center">Kabati: clothes from Kenyan Instagram shops, in your size.<br><a href="https://kabati.co.ke" style="color:#6B5D50">kabati.co.ke</a></p>
+</td></tr></table></body></html>`;
+  const out = { text, html };
+  if (env.REPLY_TO) out.reply_to = env.REPLY_TO;
+  return out;
+}
 const enc = new TextEncoder();
 
 export default {
@@ -289,7 +311,7 @@ async function api(request, env, url, ctx) {
           from: env.EMAIL_FROM,
           to: [email],
           subject: `Your Kabati code: ${code}`,
-          text: `Your Kabati sign-in code is ${code}\n\nIt works for ${CODE_MINUTES} minutes. If you didn’t ask for it, you can ignore this email.`,
+          ...codeEmail(code, env),
         }),
       });
       if (!r.ok) return json({ error: 'We couldn’t send the email. Try Google instead.' }, 502);
