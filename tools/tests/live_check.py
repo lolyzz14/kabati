@@ -12,7 +12,7 @@ live=get(L+'/').read().decode('utf-8')
 strip=lambda s:__import__('re').sub(r'<script[^>]*cloudflareinsights[^<]*</script>\s*','',__import__('re').sub(r"Built [0-9]{2} [A-Za-z]{3} [0-9:]{5}","",s))  # Cloudflare Web Analytics adds its beacon
 ok(strip(live)==strip(local), 'live app page is the latest build (%d vs %d bytes)'%(len(live),len(local)))
 more=get(L+'/app-more.js').read().decode('utf-8')  # seller/admin screens load a moment later (since 7c)
-for k in ['Kabati: your Instagram shop, organised','Shop by size on Kabati: https://','Your shop this week','I already sell on Instagram. Why Kabati?','📌 Put your Kabati link in your Instagram bio','Sellers’ weekly round-up','Shops are adding their first pieces.','Just browsing? No sign-up needed.','That code isn’t right. ']:
+for k in ['Kabati: your Instagram shop, organised','Find it on Kabati: search ','Your shop this week','I already sell on Instagram. Why Kabati?','📌 Put your Kabati link in your Instagram bio','Sellers’ weekly round-up','Shops are adding their first pieces.','Just browsing? No sign-up needed.','That code isn’t right. ']:
     ok(k in live+more, 'live has: '+k)
 for path,want in [('/privacy.html','Privacy'),('/sw.js','fetch'),('/manifest.webmanifest','Kabati'),('/r/AAAAAAAAAAAAAAAA','')]:
     try:

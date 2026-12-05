@@ -58,9 +58,19 @@ function igHomeCard(){if(!igOn())return '';var a=igAcc();
  if(bad.length)h+='<div class="stack" style="gap:4px">'+bad.map(function(p){return '<p class="tiny" style="margin:0;line-height:1.5;color:var(--red)">⚠️ '+nm(p.rid)+': '+esc(p.error||'Couldn’t post.')+' <button class="link tiny" style="padding:0" data-a="igRetry" data-v="'+p.rid+'">Try again</button></p>';}).join('')+'</div>';
  return h+'</div>';}
 function igPost(rids,when,extra){var b=Object.assign({do:'post',rids:rids,when:when,gap:IGS.gap},extra||{});
- return api('/api/ig',{method:'POST',body:b}).then(function(d){igLoad();if(when==='now'||when==='all')igWatch();return d;});}
+ var ks=S.stock.filter(function(k){return rids.indexOf(k.rid)>-1;});
+ return igEnsureAll(ks).then(function(){return api('/api/ig',{method:'POST',body:b});}).then(function(d){igLoad();if(when==='now'||when==='all')igWatch();return d;});}
 // After "Post now": check every 4 seconds for up to a minute, so the sheet shows "Posted ✓".
 function igWatch(){IGS.poll=15;var tick=function(){if(IGS.poll--<=0)return;api('/api/ig').then(function(d){IGS.d=d;render();var busy=(d.posts||[]).some(function(p){return p.status==='posting'||(p.status==='queued'&&p.run_at<=Date.now()+5000);});if(busy)setTimeout(tick,4000);}).catch(function(){});};setTimeout(tick,3000);}
+// The first photo with "SH001 · Kabati" in a corner (Liz 31A, 5 Dec 2026): for Save photos, and uploaded once per
+// piece for posts Kabati makes (the server uses it as the first photo).
+function igLabel(blob,code){return new Promise(function(res,rej){var url=URL.createObjectURL(blob),im=new Image();im.onload=function(){try{var W=im.naturalWidth,H=im.naturalHeight,cv=document.createElement('canvas');cv.width=W;cv.height=H;var c=cv.getContext('2d');c.drawImage(im,0,0);
+ var u=W/1080,fs=Math.round(34*u),pad=Math.round(18*u),m=Math.round(32*u),txt=String(code).replace(/^#/,'')+' · Kabati';c.font='700 '+fs+'px system-ui,-apple-system,Segoe UI,Roboto,sans-serif';var tw=c.measureText(txt).width,bw=tw+pad*2,bh=fs+pad*1.3,x=m,y=H-m-bh,r=bh/2;
+ c.fillStyle='rgba(26,20,16,0.78)';c.beginPath();c.moveTo(x+r,y);c.lineTo(x+bw-r,y);c.arc(x+bw-r,y+r,r,-Math.PI/2,Math.PI/2);c.lineTo(x+r,y+bh);c.arc(x+r,y+r,r,Math.PI/2,Math.PI*1.5);c.fill();
+ c.fillStyle='#FBF7F0';c.textBaseline='middle';c.fillText(txt,x+pad,y+bh/2+1);URL.revokeObjectURL(url);cv.toBlob(function(o){o?res(o):rej(new Error('label'));},'image/jpeg',0.9);}catch(e){rej(e);}};im.onerror=function(){URL.revokeObjectURL(url);rej(new Error('label'));};im.src=url;});}
+function igEnsureLabel(k){if(!k||!k.id||!k.code||k.igFirst||!(k.imgs&&/^\/photos\//.test(k.imgs[0]||'')))return Promise.resolve();
+ return fetch(k.imgs[0]).then(function(r){if(!r.ok)throw new Error('photo');return r.blob();}).then(function(b){return igLabel(b,k.code);}).then(upload).then(function(url){return api('/api/items/'+k.id,{method:'PATCH',body:{igFirst:url}}).then(function(){k.igFirst=url;});}).catch(function(){});}
+function igEnsureAll(ks){var ch=Promise.resolve();ks.forEach(function(k){ch=ch.then(function(){return igEnsureLabel(k);});});return ch;}
 function igCount(k){if(REAL&&ME.user)api('/api/ig/used',{method:'POST',body:{k:k}}).catch(function(){});}
 
 // Admin → Pilot → Settings: who can use it, and the pilot counts.
@@ -99,6 +109,8 @@ function installIgPost(){if(!REAL)return;
  document.addEventListener('input',function(e){var t=e.target;if(t&&t.hasAttribute&&t.hasAttribute('data-igatest')&&IGA.f)IGA.f.test=t.value;});
  // counts for Admin: the manual helper
  var _s=A.igSave,_c=A.igCopy,_v=A.vidIgSave;A.igSave=function(){igCount('photos');return _s.apply(this,arguments);};A.igCopy=function(){igCount('caption');return _c.apply(this,arguments);};if(_v)A.vidIgSave=function(){igCount('video');return _v.apply(this,arguments);};
+ // New pieces: when automatic posting is on, add the labelled first photo straight away (the post waits 2 minutes for it).
+ if(typeof loadMine==='function'){var _lm=loadMine;loadMine=function(){var r=_lm.apply(this,arguments);Promise.resolve(r).then(function(){var a=igAcc();if(a&&a.auto&&a.state==='ok')igEnsureAll(S.stock.filter(function(k){return k.status!=='sold'&&!k.igFirst&&k.made>Date.now()-10*60000;}));}).catch(function(){});return r;};}
  // load the seller's Instagram state with the shop
  var _r=render;render=function(){var out=_r.apply(this,arguments);if(S.mode==='seller'&&MY&&!IGS.d&&!IGS.busy&&ME.user)setTimeout(igLoad,0);return out;};
  // back from Instagram's own screen

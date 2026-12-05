@@ -68,6 +68,32 @@ function vidUpload(k){var v=k.vid,J=v&&VJOB[v.key];if(!J||!J.ready)return Promis
   return put('l').then(function(d){return put('s',d.b).then(function(){return J.blobs.i&&v.keepIG?put('i',d.b).catch(function(){}):null;}).then(function(){return d.b;});});})
   .then(function(b){try{URL.revokeObjectURL(VURL[v.key]);}catch(e){}delete VURL[v.key];delete VJOB[v.key];return b;});}
 
+// ---------- seller: add, change or remove the video on a piece that's already listed (Liz 21A, 5 Dec 2026) ----------
+var VE={sid:null,trim:null,k:null,st:''};
+function vidEditLink(k){var v=k.vid,id='sve-'+k.sid,inp='<input id="'+id+'" type="file" accept="video/*" data-vedit="'+k.sid+'" style="position:absolute;width:1px;height:1px;opacity:0">';
+ if(VE.sid===k.sid)return '';
+ if(v&&v.b)return '<p class="tiny" style="margin:4px 0 0">🎥 '+vdur(v.dur)+' video · <label for="'+id+'" class="link tiny" style="cursor:pointer;padding:0">Change</label> · <button class="link tiny" style="padding:0" data-a="veRemove" data-v="'+k.sid+'">Remove</button>'+inp+'</p>';
+ return '<p class="tiny" style="margin:4px 0 0"><label for="'+id+'" class="link tiny" style="cursor:pointer;padding:0">🎥 Add a video</label>'+inp+'</p>';}
+function vidEditBox(k){if(VE.sid!==k.sid)return '';
+ if(VE.trim)return '<div style="margin-top:-4px">'+vidTrimBox(VE)+'</div>';
+ var v=VE.k&&VE.k.vid;if(!v)return '';
+ return '<div class="card stack" style="gap:6px;margin-top:-4px"><p class="small" style="margin:0">🎥 '+vdur(v.dur)+' video for “'+esc(k.name)+'”, no sound.</p><p class="tiny" style="margin:0">'+(VE.st==='up'?'Uploading the video…':'<span id="vpc-'+v.key+'">Preparing the video… '+Math.round((v.pct||0)*100)+'%</span>')+'</p>'+(VE.st==='up'?'':'<button class="link tiny" style="padding:0;align-self:flex-start" data-a="veCancel">Cancel</button>')+'</div>';}
+function veRead(sid,file){var k=S.stock.filter(function(x){return x.sid===sid;})[0];if(!k||!file)return;
+ if(typeof VideoEncoder==='undefined'||typeof VideoDecoder==='undefined'){say(VID_CANT_MSG);vidCant('old');return;}
+ var url=URL.createObjectURL(file),el=document.createElement('video');el.muted=true;el.playsInline=true;el.preload='metadata';
+ el.onerror=function(){URL.revokeObjectURL(url);say('That video couldn’t be opened. Try another one.');};
+ el.onloadedmetadata=function(){var d=el.duration;if(!isFinite(d)||d<1){URL.revokeObjectURL(url);say('That video is too short. Try another one.');return;}
+  var key='v'+Date.now();VURL[key]=url;VJOB[key]={file:file,blobs:{}};
+  if(d>VID_MAX+0.5){VE={sid:sid,trim:{key:key,full:d,start:0},k:null,st:''};render();setTimeout(function(){var t=document.getElementById('vtrim');if(t&&t.scrollIntoView)t.scrollIntoView({block:'center'});},60);return;}
+  veStart(sid,key,0,d);};
+ el.src=url;}
+function veStart(sid,key,start,end){var k=S.stock.filter(function(x){return x.sid===sid;})[0];if(!k)return;
+ VE={sid:sid,trim:null,st:'prep',k:{vid:{key:key,start:start,end:end,dur:Math.round((end-start)*10)/10,keepIG:!S.noIGCopy,st:'prep',pct:0}}};render();
+ var P=VE.k;vidPrep(P).then(function(ok){if(VE.k!==P)return;if(!ok){VE={sid:null};render();return;}VE.st='up';render();
+  return vidUpload(P).then(function(b){if(!b)throw new Error('The video didn’t upload. Check your internet and try again.');return api('/api/items/'+k.id,{method:'PATCH',body:{video:b}});})
+   .then(function(d){k.vid=d.item&&d.item.vid||null;VE={sid:null};render();say(k.vid?'Video added to “'+k.name+'”.':'Saved.');})
+   .catch(function(e){VE={sid:null};render();say(e.message);});});}
+
 // ---------- seller: post the video on Instagram ----------
 function vidIgLine(k){var v=k&&k.vid;if(!v||!v.b)return '';var ig=v.i>0;var mb=vfmt((ig?v.i:v.s)/1048576);
  return '<div class="stack" style="gap:6px;border-top:1px solid var(--line);margin-top:12px;padding-top:12px"><p class="small" style="margin:0;line-height:1.6">🎥 This piece has a '+vdur(v.dur)+' video. Tap <strong>Save video</strong> ('+mb+'), then post it as a Reel and paste the caption. The video has no sound, so <strong>add your music in Instagram before you post</strong>.'+(ig?' Kabati keeps this Instagram copy until '+vidDay(v.igUntil)+'.':' The Instagram copy is gone, so this is Kabati’s sharp copy: a little softer on Instagram.')+'</p><button class="pill" style="align-self:flex-start" data-a="vidIgSave">Save video</button></div>';}
@@ -118,13 +144,13 @@ function vidAdminCard(){if(!VADM.d){vidAdminLoad();return '';}var d=VADM.d,c=d.c
 function installVideo(){if(!REAL)return;
  readStockVideo=function(kind,file){vidRead(file);};
  // a longer video's slider
- document.addEventListener('input',function(e){if(e.target&&e.target.id==='tvr'&&S.addF&&S.addF.trim){var t=Number(e.target.value);S.addF.trim.start=t;var tv=document.getElementById('tv');if(tv){try{tv.pause();tv.currentTime=t;}catch(err){}}var l=document.getElementById('tvl');if(l)l.textContent=vidSpan(t);}});
- document.addEventListener('timeupdate',function(e){var el=e.target;if(el&&el.id==='tv'&&S.addF&&S.addF.trim&&el.currentTime>=S.addF.trim.start+VID_MAX){el.pause();}},true);
+ document.addEventListener('input',function(e){var TT=(S.addF&&S.addF.trim)||VE.trim;if(e.target&&e.target.id==='tvr'&&TT){var t=Number(e.target.value);TT.start=t;var tv=document.getElementById('tv');if(tv){try{tv.pause();tv.currentTime=t;}catch(err){}}var l=document.getElementById('tvl');if(l)l.textContent=vidSpan(t);}});
+ document.addEventListener('timeupdate',function(e){var el=e.target;var TT=(S.addF&&S.addF.trim)||VE.trim;if(el&&el.id==='tv'&&TT&&el.currentTime>=TT.start+VID_MAX){el.pause();}},true);
  // the buyer's video ends: back to the photo, with Replay
  document.addEventListener('ended',function(e){if(e.target&&e.target.id==='pv'&&REAL){var id=S.playing;try{if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen();else if(e.target.webkitDisplayingFullscreen&&e.target.webkitExitFullscreen)e.target.webkitExitFullscreen();}catch(err){}vidStop();S.playing=null;VP.done=id;render();}},true);
- A.trimPlay=function(){var tv=document.getElementById('tv'),T=S.addF&&S.addF.trim;if(!tv||!T)return;try{tv.currentTime=T.start;var p=tv.play();if(p&&p.catch)p.catch(function(){});}catch(e){}};
- A.trimUse=function(){var T=S.addF&&S.addF.trim;if(!T)return;if(S.addF.list.length>=12){say('That’s 12 pieces. Save these first, then add more.');return;}vidPiece(T.key,T.start,Math.min(T.full,T.start+VID_MAX));};
- A.trimCancel=function(){var T=S.addF&&S.addF.trim;if(T){try{URL.revokeObjectURL(VURL[T.key]);}catch(e){}delete VURL[T.key];delete VJOB[T.key];S.addF.trim=null;}render();};
+ A.trimPlay=function(){var tv=document.getElementById('tv'),T=(S.addF&&S.addF.trim)||VE.trim;if(!tv||!T)return;try{tv.currentTime=T.start;var p=tv.play();if(p&&p.catch)p.catch(function(){});}catch(e){}};
+ A.trimUse=function(){if(VE.trim){var T2=VE.trim;veStart(VE.sid,T2.key,T2.start,Math.min(T2.full,T2.start+VID_MAX));return;}var T=S.addF&&S.addF.trim;if(!T)return;if(S.addF.list.length>=12){say('That’s 12 pieces. Save these first, then add more.');return;}vidPiece(T.key,T.start,Math.min(T.full,T.start+VID_MAX));};
+ A.trimCancel=function(){if(VE.trim){try{URL.revokeObjectURL(VURL[VE.trim.key]);}catch(e){}delete VURL[VE.trim.key];delete VJOB[VE.trim.key];VE={sid:null};render();return;}var T=S.addF&&S.addF.trim;if(T){try{URL.revokeObjectURL(VURL[T.key]);}catch(e){}delete VURL[T.key];delete VJOB[T.key];S.addF.trim=null;}render();};
  A.vidRemove=function(v){var k=S.addF&&S.addF.list[Number(v)];if(!k||!k.vid)return;var key=k.vid.key;k.vid=null;try{URL.revokeObjectURL(VURL[key]);}catch(e){}delete VURL[key];delete VJOB[key];if(!(k.imgs&&k.imgs.length))S.addF.list.splice(Number(v),1);S.addF.stillFor=null;render();say('Video removed.');};
  // A still from the video becomes a full-size photo (the test version kept only a small one).
  A.stillUse=function(v){var sv=document.getElementById('sv');var k=S.addF.list[Number(v)];if(!sv||!k)return;if(k.imgs.length>=10){say('That piece already has 10 photos.');return;}var fr;try{fr=grabFrame(sv);}catch(e){}if(!fr){say('Couldn’t take that still. Try another moment.');return;}
@@ -135,6 +161,10 @@ function installVideo(){if(!REAL)return;
  // Turning Instagram copies back on makes the copy for videos that were prepared without one.
  var _noIG=A.noIGCopy;A.noIGCopy=function(){_noIG();(S.addF?S.addF.list:[]).forEach(function(k){if(k.vid&&k.vid.keepIG)vidWantIg(k);});};
  A.playVid=function(){vidPlay();};
+ A.veCancel=function(){var P=VE.k;if(P&&P.vid){try{URL.revokeObjectURL(VURL[P.vid.key]);}catch(e){}delete VJOB[P.vid.key];}VE={sid:null};render();};
+ A.veRemove=function(v){var k=S.stock.filter(function(x){return x.sid===v;})[0];if(!k||!k.vid)return;if(!(VE.rm===v&&Date.now()-VE.rmAt<8000)){VE.rm=v;VE.rmAt=Date.now();say('Tap Remove again to delete this video.');return;}VE.rm=null;
+  api('/api/items/'+k.id,{method:'PATCH',body:{video:null}}).then(function(){k.vid=null;render();say('Video removed.');}).catch(function(e){say(e.message);});};
+ document.addEventListener('change',function(e){var t=e.target;if(t&&t.getAttribute&&t.getAttribute('data-vedit')){var f=t.files&&t.files[0];var sid=t.getAttribute('data-vedit');t.value='';veRead(sid,f);}});
  A.vidQ=function(v){try{if(v==='auto')localStorage.removeItem('kb_vq');else localStorage.setItem('kb_vq',v);}catch(e){}render();};
  A.vidIgSave=function(){var P=IGPREP;var k=P&&S.stock.filter(function(x){return x.sid===P.sid;})[0];var v=k&&k.vid;if(!v||!v.b)return;try{navigator.clipboard.writeText(P.cap).catch(function(){});}catch(e){}
   say('Getting the video…');fetch(vidFile(v,v.i>0?'i':'s'),{mode:'cors',credentials:'omit'}).then(function(r){if(!r.ok)throw new Error('x');return r.blob();}).then(function(b){var f=new File([b],(k.code||'kabati')+'-video.mp4',{type:'video/mp4'});

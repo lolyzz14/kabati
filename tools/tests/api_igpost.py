@@ -87,7 +87,7 @@ with sync_playwright() as p:
     m1 = [c for c in fake()['calls'][fb:] if c['path'].endswith('/media')]
     ok(pp['status'] == 'posted' and len(m1) == 1 and 'is_carousel_item' not in m1[0]['params'], '1 photo → a single photo post')
     cap = m1[0]['params']['caption']
-    ok(cap.startswith('Denim jacket\nSize 10 · Good\nKSh 900\n\nShop by size on Kabati: https://kabati.co.ke/?shop='), 'default caption: name, size · condition, price, shop link')
+    ok(cap.startswith('Denim jacket\nSize 10 · Good\nKSh 900\n\nFind it on Kabati: search ') and cap.endswith('\nShop by size: link in bio'), 'default caption: name, size · condition, price, "search <code>", "link in bio": %r' % cap)
 
     # ---------- 4. failures
     f = piece(s, sp, 'Fail top', 1)
@@ -131,9 +131,11 @@ with sync_playwright() as p:
     # ---------- 7. Post new pieces automatically
     r = s('/api/ig', 'POST', {'do': 'settings', 'auto': True, 'gap': 15}); ok(r.get('auto') is True and r['gap'] == 15, 'automatic posting on, every 15 minutes')
     n1 = piece(s, sp, 'Auto one', 1); n2 = piece(s, sp, 'Auto two', 1)
-    p1 = wait_status(s, n1['rid'], ['posted', 'failed']); p2 = post_of(s, n2['rid'])
-    ok(p1['status'] == 'posted' and p2 and p2['status'] == 'queued' and p2['kind'] == 'auto', 'a new piece posts by itself; the next waits its turn')
-    ok(p2 and abs(p2['run_at'] - p1['run_at'] - 900000) < 2000 if p1['run_at'] else False, 'the second is 15 minutes after the first')
+    p1 = post_of(s, n1['rid']); p2 = post_of(s, n2['rid'])
+    ok(p1 and p1['kind'] == 'auto' and 100000 < p1['run_at'] - int(time.time() * 1000) <= 121000, 'a new piece is queued by itself, 2 minutes ahead (time for the labelled photo)')
+    ok(p2 and p2['kind'] == 'auto' and abs(p2['run_at'] - p1['run_at'] - 900000) < 2000, 'the next waits its turn: 15 minutes after the first')
+    sql("UPDATE ig_posts SET run_at = %d WHERE kind = 'auto' AND item_id = (SELECT id FROM items WHERE name = 'Auto one')" % (int(time.time() * 1000) - 1000)); cron('*/15+*+*+*+*')
+    ok(wait_status(s, n1['rid'], ['posted', 'failed'])['status'] == 'posted', 'when its time comes it posts')
     s('/api/items/%d' % n2['id'], 'PATCH', {'status': 'sold'})
     sql("UPDATE ig_posts SET run_at = %d WHERE status = 'queued'" % (int(time.time() * 1000) - 1000)); cron('*/15+*+*+*+*'); time.sleep(4)
     ok(post_of(s, n2['rid'])['status'] == 'cancelled', 'a piece that sold before its turn isn’t posted')
@@ -158,6 +160,21 @@ with sync_playwright() as p:
     t = sp.locator('.sheet').inner_text()
     ok('Post to @test_shop' in t and 'Post now' in t and 'Post later' in t and 'Or post it yourself' in t and 'Save photos' in t, 'Post on Instagram sheet: Post now, Post later, and posting by hand')
     ok('Posted to Instagram' in t, 'the sheet shows the piece was posted')
+    # the labelled first photo ("SH001 · Kabati"), made by the phone when it posts
+    fb = len(fake()['calls'])
+    sp.evaluate(EV, "IGS.d=null;igLoad()"); sp.wait_for_timeout(1200)
+    sp.evaluate(EV, "A.igPrep('%s')" % sid); sp.wait_for_timeout(1500)
+    sp.click('[data-a=igNow]'); sp.wait_for_timeout(500)
+    dj = [x for x in s('/api/myshop')['items'] if x['name'] == 'Denim jacket'][0]
+    t0 = time.time()
+    while time.time() - t0 < 30 and not [c for c in fake()['calls'][fb:] if c['path'].endswith('/media_publish')]: time.sleep(1)
+    m2 = [c for c in fake()['calls'][fb:] if c['path'].endswith('/media')]
+    ok(dj.get('igFirst') and dj['igFirst'] != dj['photos'][0] and m2 and m2[0]['params']['image_url'].endswith(dj['igFirst'].replace('/photos/', '/photos/', 1).split('/photos/')[1]), 'posting from the app: a labelled first photo is made once and Instagram gets it')
+    lab = sp.evaluate("u=>fetch(u).then(r=>r.blob()).then(b=>createImageBitmap(b)).then(im=>{const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);const d=x.getImageData(42,im.height-60,1,1).data;return [im.width,im.height,d[0],d[1],d[2]]})", dj['igFirst'])
+    ok(lab[0] == 1080 and lab[1] == 1350 and lab[2] < 90, 'the label sits dark in the bottom-left corner of a 1080×1350 photo: %s' % lab)
+    r = s('/api/items/%d' % dj['id'], 'PATCH', {'igFirst': '/photos/someone/else.jpg'})
+    ok([x for x in s('/api/myshop')['items'] if x['name'] == 'Denim jacket'][0].get('igFirst') is None, 'a photo that isn’t hers can’t be set as the labelled photo')
+    sp.evaluate(EV, "S.sheet=null;IGPREP=null;render()"); sp.evaluate(EV, "A.igPrep('%s')" % sid); sp.wait_for_timeout(1500)
     sp.click('[data-a=igLater]'); sp.wait_for_timeout(300)
     ok(sp.locator('#igat').count() == 1, 'Post later shows a day-and-time box')
     ok(sp.evaluate(EV, "document.documentElement.scrollWidth<=390"), 'sheet fits a 390px phone')

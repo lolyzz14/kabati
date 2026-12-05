@@ -179,6 +179,38 @@ with sync_playwright() as p:
     ok(m2['vid']['i'] == 0 and abs(m2['vid']['dur'] - 9) < 0.3, 'saved without an Instagram copy')
     sp.evaluate(EV, "S.noIGCopy=false")
 
+    # ---------- 5b. add, change or remove the video on a listed piece (21A)
+    plain = s('/api/items', 'POST', dict(PIECE, name='Plain listed piece', photos=[photo(sp)]))['item']
+    sp.evaluate(EV, "loadMine()"); sp.wait_for_timeout(1500); sp.evaluate(EV, "S.addF=null;A.sNav('stock')"); sp.wait_for_timeout(600)
+    psid = sp.evaluate(EV, "S.stock.filter(function(k){return k.name==='Plain listed piece'})[0].sid")
+    t = sp.locator('#app').inner_text()
+    ok('🎥 Add a video' in t and 'On Kabati and Instagram' not in t and 'Live on Kabati ✓' in t, 'Stock: "🎥 Add a video" on a listed piece; the status says "Live on Kabati ✓" (not "On Kabati and Instagram")')
+    sp.set_input_files('#sve-' + psid, VT + '/long.mp4'); sp.wait_for_selector('#vtrim', timeout=15000)
+    ok('Pick the 15 seconds to keep' in sp.locator('#vtrim').inner_text(), 'a longer video opens the 15-second picker there')
+    sp.click('[data-a=trimUse]')
+    sp.wait_for_function("()=>window.__kb.ev(\"(S.stock.filter(function(k){return k.name==='Plain listed piece'})[0].vid||{}).b||''\")!==''", timeout=180000)
+    pv = [x for x in s('/api/myshop')['items'] if x['name'] == 'Plain listed piece'][0]['vid']
+    ok(pv and abs(pv['dur'] - 15) < 0.3 and pv['i'] > 0, 'video added to the listed piece (15 s, with an Instagram copy)')
+    sp.wait_for_timeout(500); t = sp.locator('#app').inner_text()
+    ok('0:15 video · Change · Remove' in t, 'the piece now shows "🎥 0:15 video · Change · Remove"')
+    sp.set_input_files('#sve-' + psid, VT + '/short.mp4')
+    sp.wait_for_function("()=>window.__kb.ev(\"(S.stock.filter(function(k){return k.name==='Plain listed piece'})[0].vid||{}).b||''\")!=='%s'" % pv['b'], timeout=180000)
+    pv2 = [x for x in s('/api/myshop')['items'] if x['name'] == 'Plain listed piece'][0]['vid']
+    ok(pv2 and pv2['b'] != pv['b'] and abs(pv2['dur'] - 9) < 0.3 and an.evaluate(HEAD, ['/videos/%s-l.mp4' % pv['b'], None])['status'] == 404, 'Change: the new video replaces the old one, whose files are deleted')
+    sp.evaluate(EV, "A.veRemove('%s')" % psid); sp.wait_for_timeout(300)
+    ok([x for x in s('/api/myshop')['items'] if x['name'] == 'Plain listed piece'][0]['vid'] is not None, 'Remove needs a second tap')
+    sp.evaluate(EV, "A.veRemove('%s')" % psid); sp.wait_for_timeout(1500)
+    ok([x for x in s('/api/myshop')['items'] if x['name'] == 'Plain listed piece'][0]['vid'] is None and an.evaluate(HEAD, ['/videos/%s-l.mp4' % pv2['b'], None])['status'] == 404, 'Remove deletes the video')
+
+    # ---------- 5c. reminder 3 days before the Instagram copy goes (21B)
+    rb = upload3(sp); s('/api/items', 'POST', dict(PIECE, name='Reminder dress', video=rb, photos=[photo(sp)]))
+    sql("UPDATE videos SET created_at = %d WHERE b = '%s'" % (int(__import__('time').time() * 1000) - 27 * 86400000 - 3600000, rb))
+    cron('0+16+*+*+*'); an.wait_for_timeout(3000)
+    nt = sql("SELECT text FROM notes WHERE type = 'vid'")
+    ok(len(nt) == 1 and 'Reminder dress' in nt[0]['text'] and 'deleted on' in nt[0]['text'] and 'Save video' in nt[0]['text'], 'reminder 3 days before: "%s"' % (nt[0]['text'] if nt else nt))
+    cron('0+4+*+*+*'); an.wait_for_timeout(3000)
+    ok(len(sql("SELECT text FROM notes WHERE type = 'vid'")) == 1, 'only one reminder per video')
+
     # ---------- 6. a phone that can't prepare videos
     o, opg = signin(b, 'voldphone@x.com', init="delete window.VideoEncoder;try{Object.defineProperty(window,'VideoEncoder',{value:undefined})}catch(e){}")
     shop(o, 'Old Phone Closet'); opg.reload(); opg.wait_for_timeout(1500); opg.evaluate(EV, "S.sheet=null;A.setMode('seller')"); opg.wait_for_timeout(400)

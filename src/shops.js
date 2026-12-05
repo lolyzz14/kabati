@@ -89,6 +89,7 @@ function itemOut(row) {
     tone: d.tone || '#D8CDBE',
     photos,
     vid: videoOut(d.vid),
+    igFirst: d.igFirst || null,
     status: row.status,
     soldAt: row.status === 'sold' ? d.soldAt || null : null,
     created: row.created_at,
@@ -308,6 +309,9 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
     // When it sold and for how much, for the bale numbers (private to the seller).
     if (status === 'sold' && row.status !== 'sold') { d.soldAt = Date.now(); d.soldPrice = price; if (b.off) d.soldOff = 1; }
     if (status !== 'sold' && row.status === 'sold') { delete d.soldAt; delete d.soldPrice; delete d.soldOff; }
+    // The first photo with "SH001 · Kabati" in a corner, made by the phone for Instagram (Liz 31A, 5 Dec 2026).
+    if (b.igFirst !== undefined) { if (b.igFirst && ownPhoto(u, b.igFirst)) d.igFirst = b.igFirst; else delete d.igFirst; }
+    else if (Array.isArray(b.photos) && b.photos[0] !== parse(row.photos, [])[0]) delete d.igFirst;
     // Video: take it off (video: null), or put on one the phone just uploaded (replaces the old one).
     if (b.video !== undefined) {
       if (b.video && !photos.length) return json({ error: 'Add at least one photo to a piece with a video.' }, 400);

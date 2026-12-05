@@ -13,6 +13,8 @@
 // clean-up exact: videos never attached to a piece go after 24 hours, Instagram copies after 30 days (even if the
 // piece sells), and everything when the piece is removed or the account is deleted. Sold pieces keep their video.
 
+import { note } from './buyers.js';
+
 export const VIDEO_SECONDS = 15;
 const MB = 1024 * 1024;
 const MAX_BYTES = { l: 4 * MB, s: 6 * MB, i: 16 * MB };
@@ -117,7 +119,20 @@ export async function sweepVideos(env, now = Date.now()) {
       env.DB.prepare("UPDATE items SET data = json_remove(data, '$.vid') WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(sold.map(r => r.item_id))),
     ]);
   }
-  return { orphans: orphans.length, ig: ig.length, sold: sold.length };
+  // 4. Three days before Instagram copies go, one alert per seller (Liz 21B, 5 Dec 2026). The window is the 12 hours
+  // between two runs, so each video is counted once.
+  const from = now - (IG_DAYS - 3) * DAY - 12 * 3600000, to = now - (IG_DAYS - 3) * DAY;
+  const soon = (await env.DB.prepare(
+    `SELECT v.user_id, COUNT(*) AS n, MIN(v.created_at) AS first, MIN(i.name) AS name FROM videos v JOIN items i ON i.id = v.item_id
+     WHERE v.i > 0 AND v.created_at > ? AND v.created_at <= ? AND i.status != 'removed' GROUP BY v.user_id LIMIT 200`).bind(from, to).all()).results;
+  for (const r of soon) {
+    const told = await env.DB.prepare("SELECT 1 FROM notes WHERE user_id = ? AND type = 'vid' AND created_at > ?").bind(r.user_id, now - 20 * 3600000).first();
+    if (told) continue;
+    const day = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(r.first + IG_DAYS * DAY + 3 * 3600000).getUTCDay()];
+    const what = r.n === 1 ? `The Instagram copy of your “${r.name}” video is` : `The Instagram copies of ${r.n} of your videos are`;
+    await note(env, r.user_id, { type: 'vid', text: `${what} deleted on ${day}. To post at full size, tap 📸 Post on Instagram, then Save video, before then.`, instant: true, force: true, url: '/?seller=home' }).catch(() => {});
+  }
+  return { orphans: orphans.length, ig: ig.length, sold: sold.length, reminded: soon.length };
 }
 
 // /videos/<key>: the same files the videos address serves, for local testing and as a fallback. Answers part-file

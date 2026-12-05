@@ -158,8 +158,8 @@ async function finishConnect(env, request, url) {
 function caption(env, item, shop) {
   const d = parse(item.data, {});
   const bits = [d.size != null && d.size !== '' ? 'Size ' + d.size : '', d.cond || ''].filter(Boolean).join(' · ');
-  const host = (env.APP_URL || 'https://kabati.co.ke').replace(/\/$/, '');
-  return [item.name, bits, 'KSh ' + Number(item.price).toLocaleString('en-US'), '', 'Shop by size on Kabati: ' + host + '/?shop=' + shop.handle].filter((x, i) => x !== '' || i === 3).join('\n');
+  // Liz, 5 Dec 2026 (30A): links in captions can't be tapped, so buyers search the piece's code, or use the bio link.
+  return [item.name, bits, 'KSh ' + Number(item.price).toLocaleString('en-US'), '', item.code ? 'Find it on Kabati: search ' + String(item.code).replace(/^#/, '') : '', 'Shop by size: link in bio'].filter((x, i) => x !== '' || i === 3).join('\n');
 }
 // Sends due posts to the queue (now), or with a delay if they're due within 12 hours.
 async function dispatch(env, rows) {
@@ -193,7 +193,8 @@ export async function igAutoPost(env, shop, itemId) {
   // After the last automatic post waiting, or the last one that went up within the gap.
   const gapMs = (acc.gap || 30) * MIN;
   const last = await env.DB.prepare("SELECT MAX(run_at) AS t FROM ig_posts WHERE shop_id = ? AND kind = 'auto' AND (status IN ('queued','posting') OR (status = 'posted' AND run_at > ?))").bind(shop.id, Date.now() - gapMs).first();
-  const at = Math.max(Date.now(), last && last.t ? last.t + gapMs : 0);
+  // At least 2 minutes after saving, so the phone has time to add the labelled first photo.
+  const at = Math.max(Date.now() + 2 * MIN, last && last.t ? last.t + gapMs : 0);
   await queuePosts(env, shop, [item], 'auto', [at]);
 }
 async function isAdminShop(env, shop) {
@@ -238,7 +239,10 @@ export async function runPost(env, body) {
       // Only JPEGs (Instagram's rule); up to 10.
       const host = (env.APP_URL || 'https://kabati.co.ke').replace(/\/$/, '');
       const photos = [];
-      for (const ph of parse(item.photos, []).slice(0, 10)) {
+      // The labelled first photo ("SH001 · Kabati") if the phone has made one; otherwise the plain photo.
+      const list = parse(item.photos, []).slice(0, 10), first = parse(item.data, {}).igFirst;
+      if (first && list.length) list[0] = first;
+      for (const ph of list) {
         const key = decodeURIComponent(String(ph).replace(/^\/photos\//, '').split('?')[0]);
         const h = env.PHOTOS ? await env.PHOTOS.head(key) : null;
         if (h && /jpe?g/i.test((h.httpMetadata && h.httpMetadata.contentType) || '')) photos.push(host + '/photos/' + key.split('/').map(encodeURIComponent).join('/'));
