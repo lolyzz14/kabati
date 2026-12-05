@@ -95,7 +95,7 @@ with sync_playwright() as p:
     sp.locator('[data-a=smJustX]').click(); sp.wait_for_timeout(200)
     ok(sp.locator('[data-sm=just]').count() == 0, 'the card can be closed')
     cap = sp.evaluate("c=>window.__kb.ev(c)", "igCaption(S.stock.filter(function(k){return k.status!=='sold';})[0])")
-    ok('Find it on Kabati: search ' in cap and 'Shop by size: link in bio' in cap, 'Instagram caption has "Find it on Kabati: search <code>" + "link in bio"')
+    ok('Find it on Kabati: search ' in cap and 'Link in bio: see all my pieces in your size' in cap, 'Instagram caption has "Find it on Kabati: search <code>" + "link in bio"')
     sp.evaluate("c=>window.__kb.ev(c)", "A.sNav('stock')"); sp.wait_for_timeout(400)
     ok(sp.locator('text=📸 Post on Instagram').count() >= 1, 'stock: "📸 Post on Instagram" on a piece')
     src = open('public/index.html').read()

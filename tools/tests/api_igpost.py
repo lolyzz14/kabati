@@ -87,7 +87,7 @@ with sync_playwright() as p:
     m1 = [c for c in fake()['calls'][fb:] if c['path'].endswith('/media')]
     ok(pp['status'] == 'posted' and len(m1) == 1 and 'is_carousel_item' not in m1[0]['params'], '1 photo → a single photo post')
     cap = m1[0]['params']['caption']
-    ok(cap.startswith('Denim jacket\nSize 10 · Good\nKSh 900\n\nFind it on Kabati: search ') and cap.endswith('\nShop by size: link in bio'), 'default caption: name, size · condition, price, "search <code>", "link in bio": %r' % cap)
+    ok(cap.startswith('Denim jacket\nSize 10 · Good\nKSh 900\n\nFind it on Kabati: search ') and cap.endswith('\nLink in bio: see all my pieces in your size'), 'default caption: name, size · condition, price, "search <code>", "link in bio": %r' % cap)
 
     # ---------- 4. failures
     f = piece(s, sp, 'Fail top', 1)

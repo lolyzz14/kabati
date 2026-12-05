@@ -159,7 +159,7 @@ function caption(env, item, shop) {
   const d = parse(item.data, {});
   const bits = [d.size != null && d.size !== '' ? 'Size ' + d.size : '', d.cond || ''].filter(Boolean).join(' · ');
   // Liz, 5 Dec 2026 (30A): links in captions can't be tapped, so buyers search the piece's code, or use the bio link.
-  return [item.name, bits, 'KSh ' + Number(item.price).toLocaleString('en-US'), '', item.code ? 'Find it on Kabati: search ' + String(item.code).replace(/^#/, '') : '', 'Shop by size: link in bio'].filter((x, i) => x !== '' || i === 3).join('\n');
+  return [item.name, bits, 'KSh ' + Number(item.price).toLocaleString('en-US'), '', item.code ? 'Find it on Kabati: search ' + String(item.code).replace(/^#/, '') : '', 'Link in bio: see all my pieces in your size'].filter((x, i) => x !== '' || i === 3).join('\n');
 }
 // Sends due posts to the queue (now), or with a delay if they're due within 12 hours.
 async function dispatch(env, rows) {
