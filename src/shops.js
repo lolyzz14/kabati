@@ -97,7 +97,7 @@ function itemOut(row) {
 
 import { feedFlags, trustFor, pubTrust, RULES } from './trust.js';
 import { pilotCanOpen, pilotShopOpened } from './pilot.js';
-import { videoOut, claimVideo, dropVideo, dropIgCopy } from './videos.js';
+import { videoOut, claimVideo, dropVideo } from './videos.js';
 import { igAutoPost } from './instagram.js';
 
 export async function myShop(env, u) {
@@ -317,7 +317,6 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
       if (next) d.vid = next; else delete d.vid;
     }
     if (d.vid && status === 'removed') { await dropVideo(env, d.vid); delete d.vid; }
-    if (d.vid && status === 'sold' && row.status !== 'sold') await dropIgCopy(env, d.vid);
     if (b.bale !== undefined) {
       if (!b.bale) delete d.bale;
       else if (await env.DB.prepare('SELECT id FROM bales WHERE id = ? AND shop_id = ?').bind(Number(b.bale), shop.id).first()) d.bale = Number(b.bale);

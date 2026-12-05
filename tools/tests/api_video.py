@@ -91,7 +91,7 @@ with sync_playwright() as p:
 
     # ---------- 3. sold, removed, replaced
     r = s('/api/items/%d' % it['id'], 'PATCH', {'status': 'sold'})
-    ok(r['item']['vid']['i'] == 0 and r['item']['vid']['igUntil'] == 0 and an.evaluate(HEAD, ['/videos/%s-i.mp4' % base, None])['status'] == 404 and an.evaluate(HEAD, ['/videos/%s-l.mp4' % base, None])['status'] == 200, 'sold: Instagram copy deleted, viewing copies stay')
+    ok(r['item']['vid']['i'] > 0 and an.evaluate(HEAD, ['/videos/%s-i.mp4' % base, None])['status'] == 200 and an.evaluate(HEAD, ['/videos/%s-l.mp4' % base, None])['status'] == 200, 'sold: the video and its Instagram copy stay (Instagram copy kept the full 30 days)')
     s('/api/items/%d' % it['id'], 'PATCH', {'status': 'live'})
     b2 = upload3(sp)
     r = s('/api/items/%d' % it['id'], 'PATCH', {'video': b2})
@@ -116,7 +116,7 @@ with sync_playwright() as p:
     ok(an.evaluate(HEAD, ['/videos/%s-l.mp4' % fresh, None])['status'] == 200, 'a video uploaded just now is left alone')
     mine = {x['id']: x for x in s('/api/myshop')['items']}
     ok(an.evaluate(HEAD, ['/videos/%s-i.mp4' % b4, None])['status'] == 404 and an.evaluate(HEAD, ['/videos/%s-s.mp4' % b4, None])['status'] == 200 and mine[it4['id']]['vid']['i'] == 0, 'Instagram copy deleted after 30 days, viewing copies stay')
-    ok(an.evaluate(HEAD, ['/videos/%s-l.mp4' % b5, None])['status'] == 404 and mine[it5['id']]['vid'] is None and mine[it5['id']]['photos'], 'sold 30+ days ago: the video goes, the photos stay')
+    ok(an.evaluate(HEAD, ['/videos/%s-l.mp4' % b5, None])['status'] == 200 and mine[it5['id']]['vid'] and mine[it5['id']]['photos'], 'sold 30+ days ago: the video stays (never deleted on sale)')
 
     # ---------- 5. the seller adds a longer video in the app (trimmer)
     sp.reload(); sp.wait_for_timeout(1500); sp.evaluate(EV, "S.sheet=null;A.setMode('seller')"); sp.wait_for_timeout(500)

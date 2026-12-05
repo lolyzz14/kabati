@@ -10,8 +10,8 @@
 // Uploads do go through the server, so only a signed-in seller with a shop can add one.
 //
 // The table `videos` has one row per video: who uploaded it, which piece it's on, and each copy's size. That makes
-// clean-up exact: videos never attached to a piece go after 24 hours, Instagram copies after 30 days (or when the
-// piece sells), and everything when the piece is removed, 30 days after it sold, or when the account is deleted.
+// clean-up exact: videos never attached to a piece go after 24 hours, Instagram copies after 30 days (even if the
+// piece sells), and everything when the piece is removed or the account is deleted. Sold pieces keep their video.
 
 export const VIDEO_SECONDS = 15;
 const MB = 1024 * 1024;
@@ -68,7 +68,7 @@ export async function dropVideo(env, v) {
   await env.DB.prepare('DELETE FROM videos WHERE b = ?').bind(v.b).run();
 }
 
-// A piece sold: its Instagram copy isn't needed any more. Changes `v` (items.data.vid) in place.
+// Drops a video's Instagram copy early. Not used since 5 Dec 2026 (Liz: keep it the full 30 days even if the piece sells).
 export async function dropIgCopy(env, v) {
   if (!env.VIDEOS || !v || !v.b || !v.i) return;
   await env.VIDEOS.delete(`${v.b}-i.mp4`);
@@ -107,10 +107,9 @@ export async function sweepVideos(env, now = Date.now()) {
       env.DB.prepare("UPDATE items SET data = json_set(data, '$.vid.i', 0) WHERE id IN (SELECT value FROM json_each(?)) AND json_extract(data, '$.vid.b') IS NOT NULL").bind(JSON.stringify(ig.map(r => r.item_id).filter(Boolean))),
     ]);
   }
-  // 3. Pieces sold more than 30 days ago, or removed: the video goes; the photos stay for order history.
+  // 3. Removed pieces: the video goes. Sold pieces keep their video (Liz, 5 Dec 2026: never delete on sale).
   const sold = (await env.DB.prepare(
-    `SELECT v.b, v.item_id FROM videos v JOIN items i ON i.id = v.item_id
-     WHERE i.status = 'removed' OR (i.status = 'sold' AND COALESCE(json_extract(i.data, '$.soldAt'), i.updated_at, 0) < ?) LIMIT 100`).bind(now - IG_DAYS * DAY).all()).results;
+    `SELECT v.b, v.item_id FROM videos v JOIN items i ON i.id = v.item_id WHERE i.status = 'removed' LIMIT 100`).all()).results;
   if (sold.length) {
     await removeFiles(env, sold.map(r => r.b));
     await env.DB.batch([
