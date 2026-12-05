@@ -98,6 +98,7 @@ function itemOut(row) {
 import { feedFlags, trustFor, pubTrust, RULES } from './trust.js';
 import { pilotCanOpen, pilotShopOpened } from './pilot.js';
 import { videoOut, claimVideo, dropVideo, dropIgCopy } from './videos.js';
+import { igAutoPost } from './instagram.js';
 
 export async function myShop(env, u) {
   return env.DB.prepare('SELECT * FROM shops WHERE owner_id = ?').bind(u.id).first();
@@ -266,6 +267,9 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
     const out = itemOut(row);
     const job = onNewItem(env, shop, out, wait);
     if (wait) wait(job); else await job;
+    // "Post new pieces automatically" to Instagram, if the seller turned it on (src/instagram.js).
+    const igJob = igAutoPost(env, shop, id).catch(e => console.error('Instagram auto-post', e && e.message));
+    if (wait) wait(igJob); else await igJob;
     return json({ item: out });
   }
 

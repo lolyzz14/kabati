@@ -317,6 +317,50 @@ CREATE TABLE IF NOT EXISTS videos (
 );
 CREATE INDEX IF NOT EXISTS videos_item ON videos(item_id);
 CREATE INDEX IF NOT EXISTS videos_user ON videos(user_id, created_at);
+CREATE TABLE IF NOT EXISTS ig_accounts (
+  shop_id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  ig_id TEXT NOT NULL,
+  username TEXT,
+  token TEXT NOT NULL,
+  token_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  auto INTEGER NOT NULL DEFAULT 0,
+  gap INTEGER NOT NULL DEFAULT 30,
+  state TEXT NOT NULL DEFAULT 'ok',
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ig_states (
+  state TEXT PRIMARY KEY,
+  shop_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ig_posts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  shop_id TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  run_at INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  caption TEXT,
+  container TEXT,
+  polls INTEGER NOT NULL DEFAULT 0,
+  media_id TEXT,
+  permalink TEXT,
+  error TEXT,
+  started_at INTEGER,
+  done_at INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ig_posts_due ON ig_posts(status, run_at);
+CREATE INDEX IF NOT EXISTS ig_posts_shop ON ig_posts(shop_id, created_at);
+CREATE TABLE IF NOT EXISTS counts (
+  day TEXT NOT NULL,
+  k TEXT NOT NULL,
+  n INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, k)
+);
 `;
 
 // Columns added after the first release. Each runs once; "duplicate column" errors are ignored.

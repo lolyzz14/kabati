@@ -16,6 +16,7 @@ import { accountRoutes } from './account.js';
 import { pilotRoutes, pilotMe, pilotSummary } from './pilot.js';
 import { sellerWeekly, isWeeklyRun } from './seller.js';
 import { videoRoutes, videoFile, sweepVideos } from './videos.js';
+import { igRoutes, runPost, igSweep } from './instagram.js';
 
 const SESSION_DAYS = 90;
 const CODE_MINUTES = 10;
@@ -83,7 +84,7 @@ export default {
   async queue(batch, env) {
     await migrate(env);
     for (const m of batch.messages) {
-      try { await pushGroup(env, m.body); m.ack(); }
+      try { if (m.body && m.body.ig) await runPost(env, m.body); else await pushGroup(env, m.body); m.ack(); }
       catch (err) { await logError(env, { kind: 'cron', where: 'Alert queue', msg: String(err && err.message || err), detail: String(err && err.stack || '') }).catch(() => {}); m.retry(); }
     }
   },
@@ -97,7 +98,7 @@ export default {
     }));
     // Every 15 minutes: the Pro payment-code check, and the trust checks (Stage 7c: moved here from feed loads, so a
     // buyer's feed never waits for them; they still run at most every 10 minutes, and at once after anything is marked dirty).
-    if (event.cron === '*/15 * * * *') { job('Pro payment-code check', planSweep(env)); job('Trust checks', refreshTrust(env)); return; }
+    if (event.cron === '*/15 * * * *') { job('Pro payment-code check', planSweep(env)); job('Trust checks', refreshTrust(env)); job('Instagram posts', igSweep(env)); return; }
     job('Alert round-ups', sendRoundups(env, event.cron === '0 4 * * *' ? 'morning' : 'evening'));
     job('Trust checks', refreshTrust(env, true));
     job('Pro reminders', planReminders(env));
@@ -372,6 +373,7 @@ async function api(request, env, url, ctx) {
 
   const wait = ctx ? p => ctx.waitUntil(p) : null;
   const isAdminU = u => !!u && adminEmails(env).includes(u.email);
+  const igRes = await igRoutes(request, env, url, { currentUser, json, myShop, isAdmin: isAdminU, randomToken }); if (igRes) return igRes;
   const vidRes = await videoRoutes(request, env, url, { currentUser, json, myShop, isAdmin: isAdminU, phoneLabel, randomToken }); if (vidRes) return vidRes;
   const errRes = await errorRoutes(request, env, url, { currentUser, json, wait, isAdmin: isAdminU }); if (errRes) return errRes;
   const pilotRes = await pilotRoutes(request, env, url, { currentUser, json, wait, isAdmin: isAdminU }); if (pilotRes) return pilotRes;

@@ -12,6 +12,7 @@
 //   still counts the same buyer once. A shop's payout number and WhatsApp number are kept privately for the same fraud checks.
 
 import { deleteUserVideos } from './videos.js';
+import { deleteShopIg } from './instagram.js';
 const OPEN_CASE = ['shop', 'progress', 'confirm', 'kabati'];
 const parse = (t, d) => { try { return JSON.parse(t); } catch { return d; } };
 
@@ -127,5 +128,6 @@ export async function accountRoutes(request, env, url, { currentUser, json, mySh
   for (let i = 0; i < st.length; i += 50) await env.DB.batch(st.slice(i, i + 50));
   await deletePhotos(env, u.id + '/');
   await deleteUserVideos(env, u.id);
+  if (shop) await deleteShopIg(env, shop.id);
   return json({ ok: true }, 200, { 'set-cookie': cookie('kb_session', '', 0, url) });
 }
