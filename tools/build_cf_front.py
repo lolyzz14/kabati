@@ -541,8 +541,44 @@ rep('aria-label="Test menu: switch between buyer, seller and admin"', 'aria-labe
 rep('''data-a="reportGeneric">Report a shop</button></div></footer>';''', '''data-a="reportGeneric">Report a shop</button></div>'+foTestLink()+'</footer>';''')  # TEST ONLY link, remove after testing
 rep("""<p class="h2" style="margin:0">Nothing fits these filters yet.</p><p class="small" style="margin:0">Try another size or place, or let us tell you when something arrives.</p><div class="row" style="justify-content:center"><button class="pill mustard" data-a="clearFilters">Clear filters</button><button class="pill" data-a="saveSearch">Alert me</button></div>""",
     """'+(foNoFilters()?'<p class="h2" style="margin:0">Shops are adding their first pieces.</p><p class="small" style="margin:0">Tap Alert me and we’ll tell you when they’re in.</p><div class="row" style="justify-content:center"><button class="pill mustard" data-a="saveSearch">Alert me</button></div>':'<p class="h2" style="margin:0">Nothing fits these filters yet.</p><p class="small" style="margin:0">Try another size or place, or let us tell you when something arrives.</p><div class="row" style="justify-content:center"><button class="pill mustard" data-a="clearFilters">Clear filters</button><button class="pill" data-a="saveSearch">Alert me</button></div>')+'""")
+# ---- Stage 8a (6 Dec 2026): Looking For (see tools/parts/looking.js, src/looking.js, tools/data/styles.json)
+# Plus is dropped (Liz, 6 Dec 2026): no "Plus · Coming soon" anywhere in the real app.
+rep("""'</div>'+(hasPlus()?'<div class="board stack" style="gap:4px"><p class="small" style="margin:0;font-weight:800">Kabati Plus ✓</p>""", """'</div>'+(REAL?'':hasPlus()?'<div class="board stack" style="gap:4px"><p class="small" style="margin:0;font-weight:800">Kabati Plus ✓</p>""")
+rep("""+(hasPlus()?'':'<p class="tiny muted" style="margin:0 0 10px">You can still see orders""", """+(hasPlus()||REAL?'':'<p class="tiny muted" style="margin:0 0 10px">You can still see orders""")
+rep("""<button class="pill" style="width:100%'+(hasPlus()?'':';opacity:.6')+'" data-a="openProfiles">""", """<button class="pill" style="width:100%'+(REAL?';display:none':'')+(hasPlus()?'':';opacity:.6')+'" data-a="openProfiles">""")
+rep("""<button data-a="openPlus" style="display:flex;width:100%;""", """<button data-a="openPlus" style="display:'+(REAL?'none':'flex')+';width:100%;""")
+rep("""<div class="row" style="gap:6px;align-items:center"><span class="small" style="width:56px">Buyer</span>""", """<div class="row" style="gap:6px;align-items:center'+(REAL?';display:none':'')+'"><span class="small" style="width:56px">Buyer</span>""")
+rep("wl.length+' of 3 on Free'", "wl.length+' of 3'+(REAL?'':' on Free')")
+rep("Math.min(S.searches.length,3)+' of 3 on Free'", "Math.min(S.searches.length,3)+' of 3'+(REAL?'':' on Free')")
+# Types: the piece's own type when the seller picked one; jeans are their own type (13A).
+rep("function kind(i){var n=(i.name||'').toLowerCase();", "function kind(i){if(i.type)return i.type;var n=(i.name||'').toLowerCase();")
+rep("if(/jean|trouser|chino|pant/.test(n))return 'trousers';", "if(REAL&&/jean/.test(n))return 'jeans';if(/jean|trouser|chino|pant/.test(n))return 'trousers';")
+rep("['trousers','Trousers & jeans'],", "['trousers',REAL?'Trousers':'Trousers & jeans'],['jeans','Jeans'],['jumpsuit','Jumpsuits & playsuits'],['twopiece','Two-pieces'],['suit','Suits'],")
+rep("['jacket','Jackets & coats'],", "['jacket','Jackets & coats'],['active','Activewear'],['swim','Swimwear'],['shoes','Shoes'],['local','Local wear'],['sleep','Sleepwear'],['hat','Hats'],['bag','Bags'],['belt','Belts & scarves'],")
+rep("g:typeof it.size==='string'?'m':'w',cond:it.cond", "g:it.g||(typeof it.size==='string'?'m':'w'),type:it.type||'',det:it.det||{},cond:it.cond")
+rep("function realStock(it){return {sid:'r'+it.rid,", "function realStock(it){return {g:it.g||'',type:it.type||'',det:it.det||{},sid:'r'+it.rid,")
+# The add-a-piece form: Women / Men / Home, the type from the drawings, then its details (optional).
+rep("""  h+='<div><span class="lbl">What is it?</span><div class="row" style="gap:4px">'+SCATS.map(function(c){return chip(k.cat===c[0],c[1],'addCat',c[0]);}).join('')+'</div></div>';
+  if(SSUBS[k.cat])h+='<div class="row" style="gap:4px">'+SSUBS[k.cat].map(function(c){return chip(k.sub===c[0],c[1],'addSub',c[0]);}).join('')+'</div>';
+  if(k.cat!=='home')h+='<div><span class="lbl">Size</span><div class="row" style="gap:4px">'+SSIZES.map(function(z){return chip(k.size===z,String(z),'addSize',z);}).join('')+'</div></div>';""",
+"""  if(REAL)h+=lfAddBlock(k)+lfSizeRow(k);else{
+  h+='<div><span class="lbl">What is it?</span><div class="row" style="gap:4px">'+SCATS.map(function(c){return chip(k.cat===c[0],c[1],'addCat',c[0]);}).join('')+'</div></div>';
+  if(SSUBS[k.cat])h+='<div class="row" style="gap:4px">'+SSUBS[k.cat].map(function(c){return chip(k.sub===c[0],c[1],'addSub',c[0]);}).join('')+'</div>';
+  if(k.cat!=='home')h+='<div><span class="lbl">Size</span><div class="row" style="gap:4px">'+SSIZES.map(function(z){return chip(k.size===z,String(z),'addSize',z);}).join('')+'</div></div>';}""")
+rep("var ok=k.cat&&k.price&&(k.cat==='home'||k.size);", "var ok=k.cat&&k.price&&(k.cat==='home'||k.size||lfNoSize(k));")
+rep("if(k.cat!=='home'&&!k.size){say('Choose a size.');return;}", "if(k.cat!=='home'&&!k.size&&!lfNoSize(k)){say('Choose a size.');return;}")
+rep("function suggestName(f){", "function suggestName(f){if(REAL&&f.type&&LFD)return lfName(f);")
+rep("price:k.price,cat:k.cat,sub:k.sub,size:k.size,cond:k.cond,tone:k.tone,photos:urls", "price:k.price,cat:k.cat,sub:k.sub,g:k.g,type:k.type,det:k.det,size:k.size,cond:k.cond,tone:k.tone,photos:urls")
+rep("(k.rid&&k.status!=='sold'?vidEditLink(k):'')", "(k.rid&&k.status!=='sold'?vidEditLink(k)+lfStockLink(k):'')")
+rep(" if(S.sheet==='pfb')h+=fbSheet();", " if(S.sheet==='pfb')h+=fbSheet();\n if(S.sheet==='lfType'||S.sheet==='lfDet')h+=lfStyleSheet();")
+# Stock → Posted: the buttons go under the text on a phone (the text column was squeezed to one word a line).
+rep("""posted.map(function(k){return '<div class="card row" style="flex-wrap:nowrap;gap:12px">'+sthumb(k,40)+'<div style="flex:1;min-width:0">""", """posted.map(function(k){return '<div class="card row" style="flex-wrap:wrap;gap:8px 12px">'+sthumb(k,40)+'<div style="flex:1 1 60%;min-width:0">""")
+# Buyers: the Looking for screen and its place in the bottom bar.
+rep("if(S.screen==='alerts')h+=alertsView();", "if(S.screen==='alerts')h+=alertsView();\n if(REAL&&S.screen==='looking'){lfTick();h+=lookingView();}")
+rep("['saved','Saved',Object.keys(S.reactions).length?String(Object.keys(S.reactions).length):''],", "['saved','Saved',Object.keys(S.reactions).length?String(Object.keys(S.reactions).length):''],...(REAL?[['looking','Looking for']]:[]),")
+rep("installVideo();installIgPost();", "installVideo();installIgPost();installLooking();")
 assert s.count('ERRORSJS_HERE')==1
-s=s.replace('ERRORSJS_HERE', open('tools/parts/errors.js').read()+'\n'+open('tools/parts/pilot.js').read()+'\n'+open('tools/parts/seller.js').read()+'\n'+open('tools/parts/feedpages.js').read()+'\n'+open('tools/parts/firstopen.js').read()+'\n'+open('tools/parts/video.js').read()+'\n'+open('tools/parts/igpost.js').read())
+s=s.replace('ERRORSJS_HERE', open('tools/parts/errors.js').read()+'\n'+open('tools/parts/pilot.js').read()+'\n'+open('tools/parts/seller.js').read()+'\n'+open('tools/parts/feedpages.js').read()+'\n'+open('tools/parts/firstopen.js').read()+'\n'+open('tools/parts/video.js').read()+'\n'+open('tools/parts/igpost.js').read()+'\n'+open('tools/parts/looking.js').read().replace('LFDATA_HERE', open('tools/data/styles.json').read()))
 pl=open('./src/places.js').read().replace('export const ','var ')
 assert 'var COUNTIES' in pl and 'var PLACES' in pl
 s=s.replace('var PLACESJS=PLACESJS_HERE;', pl)

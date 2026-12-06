@@ -71,7 +71,7 @@ function shopOut(row, mine) {
     switched: d.switchedAt && Date.now() - d.switchedAt < 30 * 86400000 && d.prev ? { at: d.switchedAt, prev: d.prev } : null,
   };
 }
-function itemOut(row) {
+export function itemOut(row) {
   const d = parse(row.data, {});
   const photos = parse(row.photos, []);
   return {
@@ -84,6 +84,9 @@ function itemOut(row) {
     price: row.price,
     cat: d.cat || 'other',
     sub: d.sub || '',
+    g: d.g || '',
+    type: d.type || '',
+    det: d.det || {},
     size: d.size == null ? null : d.size,
     cond: d.cond || '',
     tone: d.tone || '#D8CDBE',
@@ -98,6 +101,7 @@ function itemOut(row) {
 
 import { feedFlags, trustFor, pubTrust, RULES } from './trust.js';
 import { pilotCanOpen, pilotShopOpened } from './pilot.js';
+import { cleanStyle, catFor, wantCheck } from './looking.js';
 import { videoOut, claimVideo, dropVideo } from './videos.js';
 import { igAutoPost } from './instagram.js';
 
@@ -237,7 +241,8 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
     const b = await request.json().catch(() => ({}));
     const name = str(b.name, 80);
     const price = Math.round(Number(b.price));
-    const cat = CATS.includes(b.cat) ? b.cat : '';
+    const style = cleanStyle(b);
+    const cat = style ? catFor(style.type) : CATS.includes(b.cat) ? b.cat : '';
     const photos = Array.isArray(b.photos) ? b.photos.filter(x => ownPhoto(u, x)).slice(0, 10) : [];
     if (!name) return json({ error: 'Give the piece a name.' }, 400);
     if (!(price > 0 && price <= 1000000)) return json({ error: 'Add a price in shillings.' }, 400);
@@ -245,6 +250,7 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
     if (!str(b.cond, 60)) return json({ error: 'Choose the condition.' }, 400);
     const size = b.size == null || b.size === '' ? null : (typeof b.size === 'number' ? b.size : str(b.size, 20));
     const data = { cat, sub: str(b.sub, 30), size, cond: str(b.cond, 60), tone: /^#[0-9a-fA-F]{6}$/.test(b.tone || '') ? b.tone : '#D8CDBE', p0: price };
+    if (style) { data.g = style.g; data.type = style.type; data.det = style.det; if (Object.keys(style.det).length) data.srt = Date.now(); }
     // Link the piece to a bale: the one asked for, or the shop's current bale.
     const baleId = b.bale === undefined ? parse(shop.data, {}).curBale : b.bale;
     if (baleId && await env.DB.prepare('SELECT id FROM bales WHERE id = ? AND shop_id = ?').bind(Number(baleId), shop.id).first()) data.bale = Number(baleId);
@@ -268,6 +274,9 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
     const out = itemOut(row);
     const job = onNewItem(env, shop, out, wait);
     if (wait) wait(job); else await job;
+    // Looking For: tell buyers whose post this piece fits very closely.
+    const wjob = wantCheck(env, shop, out).catch(e => console.error('Looking For check', e && e.message));
+    if (wait) wait(wjob); else await wjob;
     // "Post new pieces automatically" to Instagram, if the seller turned it on (src/instagram.js).
     const igJob = igAutoPost(env, shop, id).catch(e => console.error('Instagram auto-post', e && e.message));
     if (wait) wait(igJob); else await igJob;
@@ -304,6 +313,15 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
     }
     if (b.status !== undefined) { if (!STATUSES.includes(b.status)) return json({ error: 'That didn’t work. Refresh the page and try again.' }, 400); status = b.status; }
     if (b.cond !== undefined && str(b.cond, 60)) d.cond = str(b.cond, 60);
+    // Style from the drawings (Stock → Add style, and Sort my stock). `sorted` marks a piece as looked at even if every row was skipped.
+    let styled = false;
+    if (b.style !== undefined) {
+      const st = cleanStyle(b.style);
+      if (!st) return json({ error: 'Choose what kind of piece it is.' }, 400);
+      d.g = st.g; d.type = st.type; d.det = st.det; d.cat = catFor(st.type);
+      if (Object.keys(st.det).length || b.style.sorted) d.srt = Date.now();
+      styled = true;
+    }
     if (b.size !== undefined) d.size = b.size === '' || b.size == null ? null : (typeof b.size === 'number' ? b.size : str(b.size, 20));
     if (Array.isArray(b.photos)) photos = b.photos.filter(x => ownPhoto(u, x)).slice(0, 10);
     // When it sold and for how much, for the bale numbers (private to the seller).
@@ -332,6 +350,7 @@ export async function shopRoutes(request, env, url, { currentUser, json, isAdmin
     const jobs = [];
     if (price < row.price && status !== 'sold' && status !== 'removed') jobs.push(onPriceDrop(env, shop, it, row.price, wait));
     if (row.status === 'hold' && status === 'live') jobs.push(onFreeAgain(env, shop, it, wait));
+    if (status === 'live' && (styled || b.size !== undefined || price < row.price)) jobs.push(wantCheck(env, shop, it).catch(e => console.error('Looking For check', e && e.message)));
     if (jobs.length) { const all = Promise.all(jobs); if (wait) wait(all); else await all; }
     return json({ item: it });
   }
@@ -519,7 +538,8 @@ const KIND_SQL = `CASE
   WHEN lower(i.name) LIKE '%dress%' THEN 'dress'
   WHEN lower(i.name) LIKE '%skirt%' THEN 'skirt'
   WHEN lower(i.name) LIKE '%shorts%' THEN 'shorts'
-  WHEN lower(i.name) LIKE '%jean%' OR lower(i.name) LIKE '%trouser%' OR lower(i.name) LIKE '%chino%' OR lower(i.name) LIKE '%pant%' THEN 'trousers'
+  WHEN lower(i.name) LIKE '%jean%' THEN 'jeans'
+  WHEN lower(i.name) LIKE '%trouser%' OR lower(i.name) LIKE '%chino%' OR lower(i.name) LIKE '%pant%' THEN 'trousers'
   WHEN lower(i.name) LIKE '%jacket%' OR lower(i.name) LIKE '%blazer%' OR lower(i.name) LIKE '%coat%' THEN 'jacket'
   WHEN lower(i.name) LIKE '%cardigan%' OR lower(i.name) LIKE '%sweater%' OR lower(i.name) LIKE '%jumper%' OR lower(i.name) LIKE '%hoodie%' THEN 'knit'
   WHEN lower(i.name) LIKE '%shirt%' THEN 'shirt'
@@ -570,12 +590,13 @@ export async function feedPage(env, q) {
     const cat = q.get('cat') || 'all', sub = q.get('sub') || '';
     if (cat === 'home') add(HOME_SQL);
     else if (cat === 'clothes') add('NOT ' + HOME_SQL);
-    if ((cat === 'home' || cat === 'clothes') && sub) add(`(${KIND_SQL}) = ?`, sub);
+    if ((cat === 'home' || cat === 'clothes') && sub) add(`COALESCE(json_extract(i.data, '$.type'), (${KIND_SQL})) = ?`, sub);
     // Men's sizes are letters, women's are numbers (as in the app); home pieces suit everyone.
     const men = q.get('g') === 'm';
-    add(`(${HOME_SQL} OR (json_type(i.data, '$.size') = 'text') = ?)`, men ? 1 : 0);
+    add(`(${HOME_SQL} OR COALESCE(json_extract(i.data, '$.g'), CASE WHEN json_type(i.data, '$.size') = 'text' THEN 'm' ELSE 'w' END) = ?)`, men ? 'm' : 'w');
     const sizes = sizesOf(q.get('size'));
-    if (sizes.length) add(`(${HOME_SQL} OR json_extract(i.data, '$.size') IN (SELECT value FROM json_each(?)))`, JSON.stringify(sizes));
+    // Shoes have their own sizes, and hats, bags, belts and scarves have none: a clothes size never hides them.
+    if (sizes.length) add(`(${HOME_SQL} OR json_extract(i.data, '$.size') IS NULL OR COALESCE(json_extract(i.data, '$.type'), '') = 'shoes' OR json_extract(i.data, '$.size') IN (SELECT value FROM json_each(?)))`, JSON.stringify(sizes));
     if (q.get('area')) add('s.area = ?', String(q.get('area')).slice(0, 80));
     if (q.get('via') === 'ig') add("json_extract(s.data, '$.igState') = 'ok' AND COALESCE(json_extract(s.data, '$.ig'), '') != ''");
     if (q.get('via') === 'wa') add("COALESCE(json_extract(s.data, '$.wa'), '') != ''");
@@ -603,7 +624,7 @@ export async function feedPage(env, q) {
 
 function cleanKey(k) { k = String(k || '').toLowerCase(); return /^[a-z0-9._]{1,40}$/.test(k) ? k : ''; }
 
-async function shopsOut(env, list, by) {
+export async function shopsOut(env, list, by) {
   if (!list.length) return [];
   const rows = (await env.DB.prepare(`SELECT * FROM shops WHERE ${by} IN (SELECT value FROM json_each(?)) AND json_extract(data, '$.deleted') IS NULL`).bind(JSON.stringify(list)).all()).results;
   const ids = rows.map(r => r.id);

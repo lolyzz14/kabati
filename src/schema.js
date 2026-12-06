@@ -355,6 +355,25 @@ CREATE TABLE IF NOT EXISTS ig_posts (
 );
 CREATE INDEX IF NOT EXISTS ig_posts_due ON ig_posts(status, run_at);
 CREATE INDEX IF NOT EXISTS ig_posts_shop ON ig_posts(shop_id, created_at);
+CREATE TABLE IF NOT EXISTS wants (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL,
+  g TEXT NOT NULL,
+  type TEXT NOT NULL,
+  data TEXT NOT NULL DEFAULT '{}',
+  status TEXT NOT NULL DEFAULT 'open',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS wants_user ON wants(user_id, status);
+CREATE INDEX IF NOT EXISTS wants_type ON wants(status, g, type);
+CREATE TABLE IF NOT EXISTS want_told (
+  want_id INTEGER NOT NULL,
+  item_id INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (want_id, item_id)
+);
 CREATE TABLE IF NOT EXISTS counts (
   day TEXT NOT NULL,
   k TEXT NOT NULL,

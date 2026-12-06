@@ -62,9 +62,12 @@ cut("if(S.screen==='radio')h+=radioPage();", '');
 const LATER = ['sellerOrders', 'addFlow', 'sellerHome', 'sellerStock', 'adminChecks', 'balesSheet', 'sellerSales', 'sellerLaunch',
   'postSheet', 'sellerSold', 'batchView', 'plaSettings', 'plaShops', 'adminErrors', 'sellerView', 'baleFormSheet', 'plaGmails',
   'pilotGateView', 'baleHomeCard', 'plaInvites', 'adminPilot', 'sellerIssues', 'planReceipt', 'plaFb', 'plaMade', 'baleProNote',
-  'balesFree', 'baleButtons', 'baleAddPicker', 'plaStep'];
+  'balesFree', 'baleButtons', 'baleAddPicker', 'plaStep',
+  // Stage 8a: Looking For
+  'lookingView', 'lfFormView', 'lfMatchesView', 'lfPostCard', 'lfStyleSheet', 'lfDetBody', 'lfAddBlock', 'lfHandlers', 'lfSizeRow', 'lfStockLink',
+  'lfName', 'lfDetText', 'lfTile', 'lfRowHead', 'lfTog', 'lfLoad', 'lfThumb', 'lfPostLine', 'lfSizesText', 'lfNewForm', 'lfRefresh', 'lfSizeList', 'lfSvg', 'lfCat', 'lfList', 'lfHas', 'lfOpts', 'lfLabel', 'lfTypes', 'lfType', 'lfRows', 'lfLastG', 'lfCopy', 'lfG'];
 const BIG = new Set(['sellerView', 'sellerHome', 'sellerStock', 'sellerOrders', 'sellerSales', 'sellerSold', 'sellerLaunch', 'addFlow', 'batchView',
-  'adminChecks', 'adminErrors', 'adminPilot', 'balesSheet', 'postSheet', 'baleFormSheet', 'pilotGateView', 'planReceipt']);
+  'adminChecks', 'adminErrors', 'adminPilot', 'balesSheet', 'postSheet', 'baleFormSheet', 'pilotGateView', 'planReceipt', 'lookingView']);
 let more = '';
 for (const n of LATER) {
   // A moved function must only ever be called, never reassigned or passed around.
@@ -82,6 +85,13 @@ for (const n of LATER) {
   const d = v.declarations.find(x => x.id.name === 'PLACES');
   more += 'PLACES=' + js.slice(d.init.start, d.init.end) + ';PLIDX=null;\n';
   edits.push([d.init.start, d.init.end, '[]']);
+}
+
+{ // Stage 8a: the type lists and drawings (tools/data/styles.json)
+  const v = varDecl('LFD');
+  const d = v.declarations.find(x => x.id.name === 'LFD');
+  more += 'LFD=' + js.slice(d.init.start, d.init.end) + ';\n';
+  edits.push([d.init.start, d.init.end, 'null']);
 }
 
 edits.sort((a, b) => b[0] - a[0]);
