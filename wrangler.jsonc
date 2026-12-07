@@ -7,7 +7,7 @@
   "assets": {
     "directory": "public",
     "binding": "ASSETS",
-    "run_worker_first": ["/", "/index.html", "/api/*", "/photos/*", "/videos/*", "/r/*"]
+    "run_worker_first": ["/", "/index.html", "/api/*", "/photos/*", "/videos/*", "/r/*", "/l/*"]
   },
   "d1_databases": [{ "binding": "DB", "database_name": "kabati" }],
   // Videos have their own bucket (made in the dashboard 4 Dec 2026), public at https://videos.kabati.co.ke.

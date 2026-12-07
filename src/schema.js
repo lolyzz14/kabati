@@ -382,6 +382,21 @@ CREATE TABLE IF NOT EXISTS want_offers (
   PRIMARY KEY (want_id, item_id)
 );
 CREATE INDEX IF NOT EXISTS want_offers_shop ON want_offers(shop_id, created_at);
+-- Stage 8b: a buyer shares the list of someone they shop for (a link + 4-digit PIN), and that person taps ♥ or ✕.
+CREATE TABLE IF NOT EXISTS share_lists (
+  code TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  pid TEXT NOT NULL,
+  pin TEXT NOT NULL,
+  on_ INTEGER NOT NULL DEFAULT 1,
+  opens INTEGER NOT NULL DEFAULT 0,
+  tries INTEGER NOT NULL DEFAULT 0,
+  locked_until INTEGER NOT NULL DEFAULT 0,
+  picks TEXT NOT NULL DEFAULT '{}',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS share_lists_user ON share_lists(user_id, pid);
 CREATE TABLE IF NOT EXISTS counts (
   day TEXT NOT NULL,
   k TEXT NOT NULL,
@@ -398,4 +413,8 @@ export const ADD_COLUMNS = [
   "ALTER TABLE users ADD COLUMN welcomed INTEGER NOT NULL DEFAULT 0",
   "ALTER TABLE users ADD COLUMN chose_side INTEGER NOT NULL DEFAULT 0",
   "ALTER TABLE users ADD COLUMN seen_at INTEGER",
+  // Stage 8b: who a save, price alert or alert is for ('' = the buyer; else the name of a person they shop for).
+  "ALTER TABLE reacts ADD COLUMN pid TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE watches ADD COLUMN pid TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE notes ADD COLUMN pid TEXT NOT NULL DEFAULT ''",
 ];

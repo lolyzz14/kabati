@@ -66,6 +66,7 @@ async function deletePhotos(env, prefix) {
 function scrubBuyer(d) {
   if (d.ship) d.ship = { how: d.ship.how, area: d.ship.area, town: d.ship.town };
   if (d.mpesaMsg) d.mpesaMsg = { amt: d.mpesaMsg.amt };
+  delete d.for; // who the buyer bought it for (Stage 8b)
   d.buyer = 'Deleted account';
   d.buyerGone = 1;
   return d;
@@ -101,7 +102,7 @@ export async function accountRoutes(request, env, url, { currentUser, json, mySh
   myReqs.forEach(r => add('UPDATE reqs SET buyer_user = ?, data = ? WHERE id = ?', ghost, JSON.stringify(scrubBuyer(parse(r.data, {}))), r.id));
   add('UPDATE sold_reports SET user_id = ? WHERE user_id = ?', ghost, u.id);
   add('UPDATE shop_reports SET user_id = ? WHERE user_id = ?', ghost, u.id);
-  for (const t of ['sessions', 'push_subs', 'notes', 'reacts', 'follows', 'watches', 'buyer_prefs', 'invites', 'questions', 'wants']) add(`DELETE FROM ${t} WHERE user_id = ?`, u.id);
+  for (const t of ['sessions', 'push_subs', 'notes', 'reacts', 'follows', 'watches', 'buyer_prefs', 'invites', 'questions', 'wants', 'share_lists']) add(`DELETE FROM ${t} WHERE user_id = ?`, u.id);
   add('DELETE FROM email_codes WHERE email = ?', u.email);
   add('UPDATE errors SET user_id = NULL WHERE user_id = ?', u.id);
   // Pilot (Stage 7b): the Join list entry goes; feedback text stays without who sent it; an unused invite tied to this Gmail is freed.

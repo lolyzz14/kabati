@@ -1,7 +1,7 @@
 // Orders: the seller makes a payment request for a buyer, the buyer pays the seller directly on M-Pesa
 // and sends the M-Pesa code, the seller confirms, then the order goes packing → on the way → delivered.
 // Kabati never holds money. Kabati makes the delivery code, and only the buyer sees it.
-import { note } from './buyers.js';
+import { note, whoOf, pidOk } from './buyers.js';
 import { caseOut, CTYPES, shopStanding } from './trust.js';
 import { saveRider, joinLiveLink, liveLinks } from './riders.js';
 
@@ -93,6 +93,8 @@ function orderOut(o, side) {
     method: d.method, status: o.status, details: d.details || null, ship: d.ship || null, log: d.log || {}, codeMode: d.codeMode || 'off',
     codeTries: o.code_tries || 0, codeOk: !!d.codeOk, pack: d.pack || null, mpesa: d.mpesa || null, sms: false, made: o.created_at,
   };
+  // Who the buyer bought it for (only the buyer sees this; the shop sees the delivery name as before).
+  if (side === 'buy') out.for = d.for || '';
   // The delivery code: only for the buyer, and only once it's on the way (and paid, if paying on delivery).
   if (side === 'buy' && out.codeMode === 'on' && ['onway', 'ready', 'delivered'].includes(o.status) && (!out.podDue || out.podPaid) && (o.code_tries || 0) < 5) out.dc = o.dcode;
   if (side === 'buy' && (o.code_tries || 0) >= 5 && o.status !== 'done') out.codeLocked = true;
@@ -114,13 +116,13 @@ export async function useCode(env, o, d, raw, tell) {
   if (c !== o.dcode) {
     const tries = (o.code_tries || 0) + 1;
     await env.DB.prepare('UPDATE orders SET code_tries = ? WHERE id = ?').bind(tries, o.id).run();
-    if (tries >= 5) await tell(o.buyer_user, `The delivery code for your ${d.shopName} order was typed wrong 5 times, so it’s locked. Open Orders to get a new one, or confirm you have the parcel.`);
+    if (tries >= 5) await tell(o, `The delivery code for your ${d.shopName} order was typed wrong 5 times, so it’s locked. Open Orders to get a new one, or confirm you have the parcel.`);
     return { error: tries >= 5 ? 'Wrong 5 times. The code is now locked and the buyer has been told.' : `That code doesn’t match. ${5 - tries} tries left.`, tries };
   }
   d.log = d.log || {};
   d.codeOk = true; d.log.delivered = d.log.done = Date.now();
   await env.DB.prepare('UPDATE orders SET status = ?, data = ?, updated_at = ? WHERE id = ?').bind('done', JSON.stringify(d), Date.now(), o.id).run();
-  await tell(o.buyer_user, `Delivered ✓ Your order from ${d.shopName} is complete.`);
+  await tell(o, `Delivered ✓ Your order from ${d.shopName} is complete.`);
   return { ok: true };
 }
 
@@ -132,7 +134,7 @@ export async function orderRoutes(request, env, url, { currentUser, json, wait, 
   const now = Date.now();
   await sweepHolds(env, wait, onFree);
   const ownerOf = async shopId => (await env.DB.prepare('SELECT owner_id FROM shops WHERE id = ?').bind(shopId).first() || {}).owner_id;
-  const tell = async (userId, text, data) => { if (userId) await note(env, userId, { type: 'order', shop: data && data.shop || '', text, instant: true, force: true }, wait); };
+  const tell = async (who, text, data) => { const { id: userId, pid } = whoOf(who); if (userId) await note(env, userId, { type: 'order', shop: data && data.shop || '', text, pid, instant: true, force: true }, wait); };
 
   // A buyer opens a payment link. Anyone with the link can see it; paying needs signing in.
   const mCode = p.match(/^\/api\/req\/([A-Z0-9]{6})$/);
@@ -167,6 +169,17 @@ export async function orderRoutes(request, env, url, { currentUser, json, wait, 
     const ship = cleanShip(body.ship);
     if (!ship.name || !ship.phone) return json({ error: 'Add the name and phone for the parcel.' }, 400);
     d.ship = ship;
+    // Stage 8b (7A, 8A): who the order is for, and their delivery details remembered for next time.
+    const prefs = parse((await env.DB.prepare('SELECT data FROM buyer_prefs WHERE user_id = ?').bind(u.id).first() || {}).data, {});
+    const forWho = str(body.for, 30);
+    if (forWho && !pidOk(prefs, forWho)) return json({ error: 'Add this person first.' }, 400);
+    d.for = forWho;
+    if (forWho) {
+      const person = prefs.people.find(x => x.name === forWho);
+      const { how, ...keep } = ship;
+      person.ship = keep;
+      await env.DB.prepare('UPDATE buyer_prefs SET data = ? WHERE user_id = ?').bind(JSON.stringify(prefs), u.id).run();
+    }
     d.mpesaMsg = body.mpesaMsg && typeof body.mpesaMsg === 'object' ? { amt: Number(body.mpesaMsg.amt) || null, to: str(body.mpesaMsg.to, 80), when: str(body.mpesaMsg.when, 40) } : null;
     d.sentAt = now;
     if (d.mpesaMsg && d.mpesaMsg.to) {
@@ -290,7 +303,7 @@ export async function orderRoutes(request, env, url, { currentUser, json, wait, 
       if (isBuyer && !isSeller && r.mpesa && r.mpesa !== 'ON-DELIVERY') return json({ error: 'You’ve already sent payment. Ask the shop to cancel and refund you.' }, 400);
       await env.DB.prepare("UPDATE reqs SET status = 'cancelled', updated_at = ? WHERE id = ?").bind(now, r.id).run();
       await releaseItems(env, r, wait, onFree);
-      if (isSeller && r.buyer_user) await tell(r.buyer_user, `${theShop.name || theShop.handle} cancelled your order request.`, { shop: theShop.handle });
+      if (isSeller && r.buyer_user) await tell(r, `${theShop.name || theShop.handle} cancelled your order request.`, { shop: theShop.handle });
       if (isBuyer && !isSeller) await tell(theShop.owner_id, `${d.buyer} cancelled their order. The pieces are available again.`, { shop: theShop.handle });
       return json({ ok: true });
     }
@@ -308,11 +321,11 @@ export async function orderRoutes(request, env, url, { currentUser, json, wait, 
     const od = {
       shopHandle: shop.handle, shopName: shop.name || shop.handle, buyer: d.buyer, items: d.items.map(x => ({ id: x.id, name: x.name, code: x.code, price: x.price })),
       total: d.total, pod: d.podAll ? d.total : (d.pod ? d.deliv : 0), podDue: d.podAll ? d.total : 0, method: ['home', 'parcel'].includes(d.how) ? 'delivery' : 'pickup',
-      ship: d.ship, codeMode: d.codeMode, mpesa: r.mpesa === 'ON-DELIVERY' ? null : r.mpesa, log: { paid: now },
+      ship: d.ship, codeMode: d.codeMode, mpesa: r.mpesa === 'ON-DELIVERY' ? null : r.mpesa, log: { paid: now }, for: d.for || '',
     };
     const o = await env.DB.prepare("INSERT INTO orders (req_id, shop_id, buyer_user, status, data, dcode, code_tries, created_at, updated_at) VALUES (?, ?, ?, 'paid', ?, ?, 0, ?, ?)")
       .bind(r.id, shop.id, r.buyer_user, JSON.stringify(od), dcode(), now, now).run();
-    await tell(r.buyer_user, d.podAll ? `${shop.name || shop.handle} accepted your order. You’ll pay when it arrives.` : `${shop.name || shop.handle} confirmed your payment of KSh ${fmt(d.total)}. Track your order in Orders.`, { shop: shop.handle });
+    await tell(r, d.podAll ? `${shop.name || shop.handle} accepted your order. You’ll pay when it arrives.` : `${shop.name || shop.handle} confirmed your payment of KSh ${fmt(d.total)}. Track your order in Orders.`, { shop: shop.handle });
     return json({ ok: true, order: o.meta.last_row_id });
   }
 
@@ -328,7 +341,23 @@ export async function orderRoutes(request, env, url, { currentUser, json, wait, 
   if (p === '/api/orders' && m === 'GET') {
     const os = (await env.DB.prepare('SELECT * FROM orders WHERE buyer_user = ? ORDER BY created_at DESC LIMIT 100').bind(u.id).all()).results;
     const rs = (await env.DB.prepare("SELECT r.*, s.handle, s.name AS sname FROM reqs r JOIN shops s ON s.id = r.shop_id WHERE r.buyer_user = ? AND r.status = 'waiting' ORDER BY r.created_at DESC").bind(u.id).all()).results;
-    return json({ orders: os.map(o => orderOut(o, 'buy')), waiting: rs.map(r => ({ reqId: 'r' + r.id, code: r.code, shopKey: r.handle, shopName: r.sname || r.handle, total: parse(r.data, {}).total, items: parse(r.data, {}).items, podAll: !!parse(r.data, {}).podAll, ship: parse(r.data, {}).ship, mpesa: r.mpesa === 'ON-DELIVERY' ? null : r.mpesa, made: r.created_at })) });
+    return json({ orders: os.map(o => orderOut(o, 'buy')), waiting: rs.map(r => ({ reqId: 'r' + r.id, code: r.code, shopKey: r.handle, shopName: r.sname || r.handle, total: parse(r.data, {}).total, items: parse(r.data, {}).items, podAll: !!parse(r.data, {}).podAll, ship: parse(r.data, {}).ship, mpesa: r.mpesa === 'ON-DELIVERY' ? null : r.mpesa, made: r.created_at, for: parse(r.data, {}).for || '' })) });
+  }
+
+  // 9A: the buyer changes who an order is for ('' = themselves). Orders and requests waiting for the shop.
+  if (p === '/api/orders/for' && m === 'POST') {
+    const prefs = parse((await env.DB.prepare('SELECT data FROM buyer_prefs WHERE user_id = ?').bind(u.id).first() || {}).data, {});
+    const forWho = str(body.for, 30);
+    if (forWho && !pidOk(prefs, forWho)) return json({ error: 'Add this person first.' }, 400);
+    const id = String(body.id || '');
+    const table = /^r\d+$/.test(id) ? 'reqs' : /^[os]?\d+$/.test(id) ? 'orders' : '';
+    if (!table) return json({ error: 'We couldn’t find that order.' }, 404);
+    const row = await env.DB.prepare(`SELECT id, data FROM ${table} WHERE id = ? AND buyer_user = ?`).bind(Number(id.replace(/^[a-z]/, '')), u.id).first();
+    if (!row) return json({ error: 'We couldn’t find that order.' }, 404);
+    const d = parse(row.data, {});
+    d.for = forWho;
+    await env.DB.prepare(`UPDATE ${table} SET data = ? WHERE id = ?`).bind(JSON.stringify(d), row.id).run();
+    return json({ ok: true });
   }
 
   const mO = p.match(/^\/api\/orders\/(\d+)\/(step|code|newcode|received|podpay|podok)$/);
@@ -347,7 +376,7 @@ export async function orderRoutes(request, env, url, { currentUser, json, wait, 
       const to = body.status;
       if (body.pack !== undefined) { d.pack = str(body.pack, 60); await save(o.status); return json({ ok: true }); }
       if (body.codeOn) { d.codeMode = 'on'; await save(o.status); return json({ ok: true }); }
-      if (body.eta && !to) { d.details = d.details || {}; d.details.eta = str(body.eta, 80); await save(o.status); await tell(o.buyer_user, `${d.shopName}: your order is running late. New time: ${d.details.eta}.`, { shop: d.shopHandle }); return json({ ok: true }); }
+      if (body.eta && !to) { d.details = d.details || {}; d.details.eta = str(body.eta, 80); await save(o.status); await tell(o, `${d.shopName}: your order is running late. New time: ${d.details.eta}.`, { shop: d.shopHandle }); return json({ ok: true }); }
       if (!['packing', 'onway', 'ready', 'delivered', 'done'].includes(to)) return json({ error: 'That didn’t work. Refresh the page and try again.' }, 400);
       if (to === 'done' && d.codeMode === 'on' && !d.codeOk) return json({ error: 'Type the buyer’s delivery code to complete this order, or ask them to confirm they have it.' }, 400);
       if (to === 'onway' || to === 'ready') {
@@ -363,7 +392,7 @@ export async function orderRoutes(request, env, url, { currentUser, json, wait, 
       await save(to);
       const shopN = d.shopName;
       const msg = { packing: `${shopN} is packing your order.`, onway: `Your order from ${shopN} is on the way${d.details && d.details.name ? ' with ' + d.details.name : ''}.${d.codeMode === 'on' ? ' Your delivery code is in Orders.' : ''}`, ready: `Your order from ${shopN} is ready for pickup.`, delivered: `${shopN} marked your order delivered. Tap “All good” if you have it.`, done: `Your order from ${shopN} is complete. Thank you!` }[to];
-      await tell(o.buyer_user, msg, { shop: d.shopHandle });
+      await tell(o, msg, { shop: d.shopHandle });
       return json({ ok: true });
     }
     if (act === 'code') {
@@ -396,7 +425,7 @@ export async function orderRoutes(request, env, url, { currentUser, json, wait, 
     if (act === 'podok') {
       if (!isSeller) return json({ error: 'Only the shop can confirm payment.' }, 403);
       d.podPaid = true; await save(o.status);
-      await tell(o.buyer_user, d.codeMode === 'on' ? `${d.shopName} confirmed your payment. Your delivery code is in Orders.` : `${d.shopName} confirmed your payment.`, { shop: d.shopHandle });
+      await tell(o, d.codeMode === 'on' ? `${d.shopName} confirmed your payment. Your delivery code is in Orders.` : `${d.shopName} confirmed your payment.`, { shop: d.shopHandle });
       return json({ ok: true });
     }
   }

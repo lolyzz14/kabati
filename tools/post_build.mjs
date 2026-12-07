@@ -63,11 +63,13 @@ const LATER = ['sellerOrders', 'addFlow', 'sellerHome', 'sellerStock', 'adminChe
   'postSheet', 'sellerSold', 'batchView', 'plaSettings', 'plaShops', 'adminErrors', 'sellerView', 'baleFormSheet', 'plaGmails',
   'pilotGateView', 'baleHomeCard', 'plaInvites', 'adminPilot', 'sellerIssues', 'planReceipt', 'plaFb', 'plaMade', 'baleProNote',
   'balesFree', 'baleButtons', 'baleAddPicker', 'plaStep',
+  // Stage 8b: shopping for others
+  'pplSheet', 'pplHandlers', 'pplSavedView', 'pplAlertsView', 'pplOrdersView', 'pplDot', 'pplTag', 'pplSave', 'pplSavedLine', 'pplChips', 'pplShareLoad', 'pplName', 'pplWhoSheet', 'pplShareSheet', 'pplSavedTop', 'pplPayFor', 'pplOrderTag',
   // Stage 8a: Looking For
   'lookingView', 'lfFormView', 'lfMatchesView', 'lfPostCard', 'lfStyleSheet', 'lfDetBody', 'lfAddBlock', 'lfHandlers', 'lfSizeRow', 'lfStockLink',
   'lfName', 'lfDetText', 'lfTile', 'lfRowHead', 'lfTog', 'lfLoad', 'lfThumb', 'lfPostLine', 'lfSizesText', 'lfNewForm', 'lfRefresh', 'lfSizeList', 'lfSvg', 'lfCat', 'lfList', 'lfHas', 'lfOpts', 'lfLabel', 'lfTypes', 'lfType', 'lfRows', 'lfLastG', 'lfCopy', 'lfG', 'lfShopView', 'lfShopPick', 'lfShopPost', 'lfSortView', 'lfStockCard', 'lfQs', 'lfQOpen', 'lfQPiece'];
 const BIG = new Set(['sellerView', 'sellerHome', 'sellerStock', 'sellerOrders', 'sellerSales', 'sellerSold', 'sellerLaunch', 'addFlow', 'batchView',
-  'adminChecks', 'adminErrors', 'adminPilot', 'balesSheet', 'postSheet', 'baleFormSheet', 'pilotGateView', 'planReceipt', 'lookingView', 'lfShopView']);
+  'adminChecks', 'adminErrors', 'adminPilot', 'balesSheet', 'postSheet', 'baleFormSheet', 'pilotGateView', 'planReceipt', 'lookingView', 'lfShopView', 'pplSavedView', 'pplAlertsView', 'pplOrdersView']);
 let more = '';
 for (const n of LATER) {
   // A moved function must only ever be called, never reassigned or passed around.

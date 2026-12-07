@@ -13,7 +13,7 @@ function loadSellerOrders(){if(!ME.user||!MY)return Promise.resolve();return api
 var MYPAY=false;
 function loadBuyerOrders(){if(!ME.user)return Promise.resolve();return api('/api/orders').then(function(d){
   var os=(d.orders||[]).map(mapLog);
-  (d.waiting||[]).forEach(function(w){if(!w.mpesa&&!w.podAll)return;os.unshift({oid:'o'+w.reqId,reqId:w.reqId,shop:'@'+w.shopKey,shopKey:w.shopKey,items:w.items,total:w.total,ship:w.ship,mpesa:w.mpesa,status:'confirming',details:null,log:{},codeMode:'off',method:'delivery'});});
+  (d.waiting||[]).forEach(function(w){if(!w.mpesa&&!w.podAll)return;os.unshift({oid:'o'+w.reqId,reqId:w.reqId,for:w.for||'',shop:'@'+w.shopKey,shopKey:w.shopKey,items:w.items,total:w.total,ship:w.ship,mpesa:w.mpesa,status:'confirming',details:null,log:{},codeMode:'off',method:'delivery'});});
   S.orders=os;ORD.buy=true;render();}).catch(function(){});}
 function reloadOrders(){return Promise.all([loadSellerOrders(),loadBuyerOrders()]);}
 function openPayLink(code){api('/api/req/'+code).then(function(d){var r=d.req;r.id='r'+r.sid;RQX=RQX.filter(function(x){return x.code!==r.code;});RQX.push(r);
@@ -41,7 +41,7 @@ function ordSend(v){var r=rqById(v);if(!r)return;PAYCTX=r.pay||null;var op=popt(
  if(d.map&&String(d.map).trim()&&!isMapLink(d.map)){say('That doesn’t look like a Google Maps link. Remove it or paste the link from Share in Google Maps.');return;}
  if(op.how==='parcel'&&(!String(d.company||'').trim()||!String(d.town||'').trim())){say('Add the bus company and the office to collect from.');return;}if(op.agent&&!String(d.point||'').trim()){say('Add the Pickup Mtaani agent you’ll collect from.');return;}
  if(!code&&!r.podAll){say('Paste your M-Pesa message, or type the 10-character code like TKR4X9AB2C.');return;}
- api('/api/req/'+r.code+'/pay',{method:'POST',body:{mpesa:code||'',mpesaMsg:PMs,ship:Object.assign({},d,{how:op.how})}}).then(function(){S.mpesaIn='';try{localStorage.removeItem('kb_preq');}catch(e){}r.status='waiting';r.mpesa=code||'ON-DELIVERY';return loadBuyerOrders();}).then(function(){go('purchases');say(r.podAll?'Order sent to '+rqShopName(r)+'. You’ll pay when it arrives.':'Code sent to '+rqShopName(r)+'. You’ll get an alert when they confirm.');}).catch(function(e){say(e.message||'Couldn’t send. Try again.');});}
+ api('/api/req/'+r.code+'/pay',{method:'POST',body:{mpesa:code||'',mpesaMsg:PMs,ship:Object.assign({},d,{how:op.how}),for:PPL.payFor||''}}).then(function(){S.mpesaIn='';if(PPL.payFor){var pp=pplP(PPL.payFor);if(pp)pp.ship=Object.assign({},d);if(PPL.myShip)S.ship=Object.assign({},PPL.myShip,{how:S.ship.how});}PPL.payFor=null;try{localStorage.removeItem('kb_preq');}catch(e){}r.status='waiting';r.mpesa=code||'ON-DELIVERY';return loadBuyerOrders();}).then(function(){go('purchases');say(r.podAll?'Order sent to '+rqShopName(r)+'. You’ll pay when it arrives.':'Code sent to '+rqShopName(r)+'. You’ll get an alert when they confirm.');}).catch(function(e){say(e.message||'Couldn’t send. Try again.');});}
 
 function ordCall(path,body,okMsg,then){return api(path,{method:'POST',body:body||{}}).then(function(d){if(okMsg)say(okMsg);return reloadOrders().then(function(){if(then)then(d);});}).catch(function(e){say(e.message||'Couldn’t update. Try again.');reloadOrders();});}
 function soById(v){return S.sOrders.filter(function(x){return x.oid===v;})[0];}

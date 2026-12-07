@@ -586,8 +586,30 @@ rep(" if(S.addF)return addFlow();\n var ready=S.stock.filter(", " if(S.addF)retu
 rep(""" if(posted.length)h+='<section class="stack" style="gap:8px"><h2 class="h2">Posted</h2>'+posted.map(""", """ h+=lfStockCard();posted=lfStockFilter(posted);
  if(posted.length)h+='<section class="stack" style="gap:8px"><h2 class="h2">Posted</h2>'+posted.map(""")
 rep("if(S.sTab==='sold')h+=sellerSold();", "if(S.sTab==='sold')h+=sellerSold();\n if(REAL&&S.sTab==='looking'){lfShopTick();h+=lfShopView();}")
+# ---- Stage 8b (7 Dec 2026): shopping for others (see tools/parts/people.js, src/shares.js, public/list.html)
+rep("function otherBanner(){if(S.mode!=='buyer'||S.who==='me')return '';", "function otherBanner(){if(REAL)return pplBanner();if(S.mode!=='buyer'||S.who==='me')return '';")
+rep("function prof(id){id=id||S.who;", "function prof(id){if(REAL&&!id&&PW)return pplProf();id=id||S.who;")
+rep("function pcol(id){if(id==='me')return '';", "function pcol(id){if(REAL)return pplCol(PW);if(id==='me')return '';")
+rep("function forWhom(){", "function forWhom(){if(REAL)return PW?(REL.indexOf(PW.toLowerCase())>-1?'my '+PW.toLowerCase():PW):'';")
+rep("function watchCount(){return", "function watchCount(){if(REAL)return pplWatchCount();return")
+rep("if(!hasPlus()&&S.searches.length>=(REAL?10:3)){if(REAL){say('You can have 10 saved searches. Delete one to add another.');return;}", "if(!hasPlus()&&(REAL?pplSearchCount():S.searches.length)>=(REAL?10:3)){if(REAL){say('You can have 10 saved searches'+(PW?' for '+PW:'')+'. Delete one to add another.');return;}")
+rep("S.searches.push({id:'s'+Date.now(),label:label,on:true,crit:", "S.searches.push({id:'s'+Date.now(),pid:REAL?PW:'',label:label,on:true,crit:")
+rep("if(S.searches.some(function(s){return s.label===label;}))", "if(S.searches.some(function(s){return s.label===label&&(!REAL||(s.pid||'')===PW);}))")
+rep("if(S.who!=='me'&&r)h+=", "if(REAL&&r)h+=pplSavedLine(i);else if(S.who!=='me'&&r)h+=")
+rep(""" if(S.sheet==='people'){
+  h+='<p class="h2" style="margin:0 0 12px">Shopping for</p>'""", """ if(S.sheet==='people'){if(REAL)h+=pplSheet();else
+  h+='<p class="h2" style="margin:0 0 12px">Shopping for</p>'""")
+rep(" if(S.sheet==='lfType'||S.sheet==='lfDet')h+=lfStyleSheet();", " if(S.sheet==='lfType'||S.sheet==='lfDet')h+=lfStyleSheet();\n if(S.sheet==='pplWho')h+=pplWhoSheet();\n if(S.sheet==='pplShare')h+=pplShareSheet();")
+rep("""aria-label="'+(S.sheet==='info'?""", """aria-label="'+(REAL&&SHEETLBL[S.sheet]?SHEETLBL[S.sheet]:S.sheet==='info'?""")
+rep("wl.length+' of 3'+(REAL?'':' on Free')", "(REAL?(PPL.af==='all'&&PPL.list.length?wl.length+' set · 3 each':wl.length+' of 3'):wl.length+' of 3 on Free')")
+rep("(REAL?S.searches.length+' of 10':", "(REAL?(PPL.af==='all'&&PPL.list.length?S.searches.length+' set · 10 each':S.searches.length+' of 10'):")
+rep("""'<div style="flex:1;min-width:0"><p class="small" style="margin:0">'+esc(n.t)+'</p>""", """'<div style="flex:1;min-width:0"><p class="small" style="margin:0">'+(REAL?pplTag(n.pid):'')+esc(n.t)+'</p>""")
+rep("""+'">'+selb+'<div><div class="row" style="justify-content:space-between;flex-wrap:nowrap;align-items:baseline">""", """+'">'+selb+(REAL?pplOrderTag(o):'')+'<div><div class="row" style="justify-content:space-between;flex-wrap:nowrap;align-items:baseline">""")
+rep("""h+='<p class="small" style="margin:6px 0 0;font-weight:700">1. Your parcel details</p>""", """h+=(REAL?pplPayFor():'')+'<p class="small" style="margin:6px 0 0;font-weight:700">1. Your parcel details</p>""")
+rep("['saved','Saved',Object.keys(S.reactions).length?String(Object.keys(S.reactions).length):''],", "['saved','Saved',pplSavedN()?String(pplSavedN()):''],")
+rep("installVideo();installIgPost();installLooking();", "installVideo();installIgPost();installLooking();installPeople();")
 assert s.count('ERRORSJS_HERE')==1
-s=s.replace('ERRORSJS_HERE', open('tools/parts/errors.js').read()+'\n'+open('tools/parts/pilot.js').read()+'\n'+open('tools/parts/seller.js').read()+'\n'+open('tools/parts/feedpages.js').read()+'\n'+open('tools/parts/firstopen.js').read()+'\n'+open('tools/parts/video.js').read()+'\n'+open('tools/parts/igpost.js').read()+'\n'+open('tools/parts/looking.js').read().replace('LFDATA_HERE', open('tools/data/styles.json').read()))
+s=s.replace('ERRORSJS_HERE', open('tools/parts/errors.js').read()+'\n'+open('tools/parts/pilot.js').read()+'\n'+open('tools/parts/seller.js').read()+'\n'+open('tools/parts/feedpages.js').read()+'\n'+open('tools/parts/firstopen.js').read()+'\n'+open('tools/parts/video.js').read()+'\n'+open('tools/parts/igpost.js').read()+'\n'+open('tools/parts/looking.js').read().replace('LFDATA_HERE', open('tools/data/styles.json').read())+'\n'+open('tools/parts/people.js').read())
 pl=open('./src/places.js').read().replace('export const ','var ')
 assert 'var COUNTIES' in pl and 'var PLACES' in pl
 s=s.replace('var PLACESJS=PLACESJS_HERE;', pl)

@@ -7,7 +7,7 @@
 // or the shop is no longer on Pro. Wrong codes count towards the same 5-try lock as the shop's own box.
 // Saved riders (Pro): the name, phone and plate are remembered for every shop when an order goes on the way,
 // but only Pro shops see and pick them (like bales, nothing is lost on Free and the list is ready on Pro).
-import { note } from './buyers.js';
+import { note, whoOf } from './buyers.js';
 import { isPro } from './plans.js';
 import { useCode } from './orders.js';
 
@@ -91,7 +91,7 @@ export async function riderRoutes(request, env, url, { currentUser, json, wait, 
   if (!mR && !mL && !mS) return null;
   const now = Date.now();
   const body = m === 'GET' ? {} : await request.json().catch(() => ({}));
-  const tell = async (userId, text, shop) => { if (userId) await note(env, userId, { type: 'order', shop: shop || '', text, instant: true, force: true }, wait); };
+  const tell = async (who, text, shop) => { const { id: userId, pid } = whoOf(who); if (userId) await note(env, userId, { type: 'order', shop: shop || '', text, pid, instant: true, force: true }, wait); };
   const ownerOf = async shopId => (await env.DB.prepare('SELECT owner_id FROM shops WHERE id = ?').bind(shopId).first() || {}).owner_id;
 
   // ---------- the rider (no sign-in: the link is the key) ----------
@@ -129,7 +129,7 @@ export async function riderRoutes(request, env, url, { currentUser, json, wait, 
       if (d.codeMode === 'on') return json({ error: 'Ask the buyer for their 4-digit code and type it in.' }, 400);
       d.log.delivered = now; d.byRider = true;
       await save('delivered');
-      await tell(o.buyer_user, `${d.shopName}’s rider says your order was handed over. Tap “All good” in Orders if you have it.`, d.shopHandle);
+      await tell(o, `${d.shopName}’s rider says your order was handed over. Tap “All good” in Orders if you have it.`, d.shopHandle);
       await tell(shop.owner_id, `${rider} says ${ref(d)} was handed over to ${d.buyer}. Waiting for them to confirm.`, d.shopHandle);
       return json({ ok: true });
     }
@@ -138,7 +138,7 @@ export async function riderRoutes(request, env, url, { currentUser, json, wait, 
       if (!eta) return json({ error: 'Add the new time, like “about 6pm”.' }, 400);
       d.details = d.details || {}; d.details.eta = eta;
       await save(o.status);
-      await tell(o.buyer_user, `${d.shopName}: your order is running late. New time: ${eta}.`, d.shopHandle);
+      await tell(o, `${d.shopName}: your order is running late. New time: ${eta}.`, d.shopHandle);
       await tell(shop.owner_id, `${rider} is running late with ${ref(d)} for ${d.buyer}. New time: ${eta}.`, d.shopHandle);
       return json({ ok: true });
     }
@@ -147,7 +147,7 @@ export async function riderRoutes(request, env, url, { currentUser, json, wait, 
       d.notinAt = now;
       await save(o.status);
       const ph = l.phone ? ` on ${l.phone}` : '';
-      await tell(o.buyer_user, `The rider with your ${d.shopName} order is at your place and can’t reach you. Please call ${rider}${ph}.`, d.shopHandle);
+      await tell(o, `The rider with your ${d.shopName} order is at your place and can’t reach you. Please call ${rider}${ph}.`, d.shopHandle);
       await tell(shop.owner_id, `${rider} is at ${buyerFirst}’s place (${ref(d)}) and can’t reach them. We told ${d.buyer}.`, d.shopHandle);
       return json({ ok: true });
     }

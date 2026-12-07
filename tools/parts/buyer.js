@@ -1,27 +1,39 @@
 // ---- Buyer account: saves, follows, price alerts, size and saved searches live on the server,
 // so they're the same on every phone. Alerts come from the server too.
 var BUY={loaded:false,snap:null,unread:0,timer:null,busy:false,pushOn:false,pushState:'',seenPosting:false};
-function buyerSnap(){var r={},o={},w={},f={};
- Object.keys(S.reactions||{}).forEach(function(k){if(Number(k)>=100000)r[k]=S.reactions[k];});
+function buyerSnap(){var r={},o={},w={},f={},rp={},wp={};S.rfor=S.rfor||{};S.wfor=S.wfor||{};
+ Object.keys(S.reactions||{}).forEach(function(k){if(Number(k)>=100000){r[k]=S.reactions[k];rp[k]=S.rfor[k]||'';}});
  Object.keys(S.offers||{}).forEach(function(k){if(Number(k)>=100000&&r[k]==='price'&&typeof S.offers[k]==='number')o[k]=S.offers[k];});
- Object.keys(S.watch||{}).forEach(function(k){if(Number(k)>=100000&&S.watch[k])w[k]=S.watch[k].at||0;});
+ Object.keys(S.watch||{}).forEach(function(k){if(Number(k)>=100000&&S.watch[k]){w[k]=S.watch[k].at||0;wp[k]=S.wfor[k]||'';}});
  Object.keys(S.followed||{}).forEach(function(k){if(S.followed[k]&&k!=='mtumba_queen'&&(!SHOPS[k]||SHOPS[k].real))f[k]=1;});
- return {r:r,o:o,w:w,f:f,p:JSON.stringify({size:S.size||0,searches:(S.searches||[]).filter(function(s){return s.crit;}),mute:S.mute||{},quiet:!!S.quiet})};}
+ // Stage 8b: while shopping for someone, S.size is theirs; the buyer's own size is kept in PPL.mySize.
+ return {r:r,o:o,w:w,f:f,rp:rp,wp:wp,p:JSON.stringify({size:(PW?PPL.mySize:S.size)||0,searches:(S.searches||[]).filter(function(s){return s.crit;}),mute:S.mute||{},quiet:!!S.quiet,askWho:!!PPL.askWho})};}
 function loadBuyer(){if(!ME.user||BUY.busy)return Promise.resolve();BUY.busy=true;
  return api('/api/buyer').then(function(d){var first=!S.buyerSynced,loc=buyerSnap();
   // The first time on this phone, keep what was saved before signing in too.
   var r=Object.assign({},first?loc.r:{},d.reactions),o=Object.assign({},first?loc.o:{},d.offers),w={},f=Object.assign({},first?loc.f:{},d.followed);
   if(first)Object.keys(loc.w).forEach(function(k){w[k]={at:loc.w[k]};});Object.keys(d.watch).forEach(function(k){w[k]=d.watch[k];});
   S.reactions=r;S.offers=Object.assign({},o);S.watch=w;S.followed=f;
-  var pr=d.prefs||{};if(pr.size!==undefined&&(!first||pr.size))S.size=pr.size;if(Array.isArray(pr.searches)&&(!first||pr.searches.length))S.searches=pr.searches;else if(first)S.searches=(S.searches||[]).filter(function(s){return s.crit;});
+  // Stage 8b: who each save and price alert is for, the people, and "ask each time".
+  S.rfor=Object.assign({},d.rfor||{});if(first)Object.keys(loc.r).forEach(function(k){if(!d.reactions[k]&&PW)S.rfor[k]=PW;});
+  S.wfor={};Object.keys(d.watch).forEach(function(k){if(d.watch[k].pid)S.wfor[k]=d.watch[k].pid;});
+  var pr=d.prefs||{};PPL.askWho=!!pr.askWho;BUY.loaded=true;pplSet(pr.people||[]);
+  if(pr.size!==undefined&&(!first||pr.size)){if(PW)PPL.mySize=pr.size;else S.size=pr.size;}if(Array.isArray(pr.searches)&&(!first||pr.searches.length))S.searches=pr.searches;else if(first)S.searches=(S.searches||[]).filter(function(s){return s.crit;});
   if(pr.mute)S.mute=pr.mute;if(pr.quiet!==undefined)S.quiet=!!pr.quiet;
-  BUY.snap=first?{r:d.reactions,o:d.offers,w:(function(){var x={};Object.keys(d.watch).forEach(function(k){x[k]=d.watch[k].at||0;});return x;})(),f:d.followed,p:JSON.stringify(pr)}:buyerSnap();
+  BUY.snap=first?{r:d.reactions,o:d.offers,w:(function(){var x={};Object.keys(d.watch).forEach(function(k){x[k]=d.watch[k].at||0;});return x;})(),f:d.followed,rp:Object.assign({},d.rfor||{}),wp:(function(){var x={};Object.keys(d.watch).forEach(function(k){x[k]=d.watch[k].pid||'';});return x;})(),p:JSON.stringify(pr)}:buyerSnap();
   S.buyerSynced=1;BUY.loaded=true;BUY.busy=false;render();syncBuyerNow();fqIds(Object.keys(S.reactions||{}).concat(Object.keys(S.watch||{})));fqKeys(Object.keys(S.followed||{}));}).catch(function(){BUY.busy=false;});}
 function syncBuyer(){if(!REAL||!ME.user||!BUY.loaded)return;clearTimeout(BUY.timer);BUY.timer=setTimeout(syncBuyerNow,500);}
-function syncBuyerNow(){if(!ME.user||!BUY.loaded||!BUY.snap)return;var a=BUY.snap,b=buyerSnap(),jobs=[];
- Object.keys(Object.assign({},a.r,b.r)).forEach(function(k){if(a.r[k]!==b.r[k]||(b.r[k]==='price'&&a.o[k]!==b.o[k]))jobs.push(api('/api/buyer/react',{method:'POST',body:{id:Number(k),kind:b.r[k]||null,offer:b.o[k]||0}}));});
+function syncBuyerNow(){if(!ME.user||!BUY.loaded||!BUY.snap)return;var a=BUY.snap,jobs=[];
+ // Stage 8b: anything saved or watched since the last sync goes to whoever the buyer is shopping for (unless already set).
+ S.rfor=S.rfor||{};S.wfor=S.wfor||{};
+ Object.keys(S.reactions||{}).forEach(function(k){if(!a.r[k]&&S.rfor[k]===undefined&&PW)S.rfor[k]=PW;});Object.keys(S.rfor).forEach(function(k){if(!S.reactions[k])delete S.rfor[k];});
+ Object.keys(S.watch||{}).forEach(function(k){if(S.watch[k]&&a.w[k]===undefined&&S.wfor[k]===undefined&&PW)S.wfor[k]=PW;});Object.keys(S.wfor).forEach(function(k){if(!S.watch||!S.watch[k])delete S.wfor[k];});
+ (S.searches||[]).forEach(function(x){if(x.pid===undefined)x.pid=PW;});
+ pplSizeCheck();
+ var b=buyerSnap(),arp=a.rp||{},awp=a.wp||{};
+ Object.keys(Object.assign({},a.r,b.r)).forEach(function(k){if(a.r[k]!==b.r[k]||(b.r[k]&&(arp[k]||'')!==(b.rp[k]||''))||(b.r[k]==='price'&&a.o[k]!==b.o[k]))jobs.push(api('/api/buyer/react',{method:'POST',body:{id:Number(k),kind:b.r[k]||null,offer:b.o[k]||0,pid:b.rp[k]||''}}));});
  Object.keys(Object.assign({},a.f,b.f)).forEach(function(k){if(!!a.f[k]!==!!b.f[k])jobs.push(api('/api/buyer/follow',{method:'POST',body:{shop:k,on:!!b.f[k]}}));});
- Object.keys(Object.assign({},a.w,b.w)).forEach(function(k){if(a.w[k]!==b.w[k])jobs.push(api('/api/buyer/watch',{method:'POST',body:{id:Number(k),on:b.w[k]!==undefined,at:b.w[k]||0}}).catch(function(e){delete S.watch[k];render();say(e.message||'Couldn’t set that alert.');}));});
+ Object.keys(Object.assign({},a.w,b.w)).forEach(function(k){if(a.w[k]!==b.w[k]||(b.w[k]!==undefined&&(awp[k]||'')!==(b.wp[k]||'')))jobs.push(api('/api/buyer/watch',{method:'POST',body:{id:Number(k),on:b.w[k]!==undefined,at:b.w[k]||0,pid:b.wp[k]||''}}).catch(function(e){delete S.watch[k];render();say(e.message||'Couldn’t set that alert.');}));});
  if(a.p!==b.p)jobs.push(api('/api/buyer/prefs',{method:'PUT',body:JSON.parse(b.p)}));
  BUY.snap=b;if(jobs.length)Promise.all(jobs).catch(function(e){say(e.message||'Couldn’t save that. Check your connection.');});}
 function loadNotes(){if(!ME.user)return Promise.resolve();return api('/api/notes').then(function(d){NOTES.length=0;(d.list||[]).forEach(function(n){NOTES.push(n);});BUY.unread=d.unread||0;render();fqIds(NOTES.map(function(n){return n.item;}).filter(Boolean));}).catch(function(){});}

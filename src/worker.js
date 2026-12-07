@@ -18,6 +18,7 @@ import { sellerWeekly, isWeeklyRun } from './seller.js';
 import { videoRoutes, videoFile, sweepVideos } from './videos.js';
 import { igRoutes, runPost, igSweep } from './instagram.js';
 import { lookingRoutes, wantSweep, shopWantRoutes, wantRoundup } from './looking.js';
+import { shareRoutes } from './shares.js';
 
 const SESSION_DAYS = 90;
 const CODE_MINUTES = 10;
@@ -61,7 +62,7 @@ export default {
         return res;
       }
       // Domain (3 Dec 2026): rider links opened on the old workers.dev address go on to kabati.co.ke.
-      if (env.APP_URL && url.hostname === 'kabati.19kabati88.workers.dev' && url.pathname.startsWith('/r/')) {
+      if (env.APP_URL && url.hostname === 'kabati.19kabati88.workers.dev' && (url.pathname.startsWith('/r/') || url.pathname.startsWith('/l/'))) {
         return Response.redirect(env.APP_URL.replace(/\/$/, '') + url.pathname + url.search, 301);
       }
       if (url.pathname.startsWith('/photos/')) return await photo(request, env, url);
@@ -69,6 +70,13 @@ export default {
       // The rider link (Stage 6d): a small page of its own, so it opens fast on any phone.
       if (/^\/r\/[A-Za-z0-9_-]{16}$/.test(url.pathname)) {
         const res = await env.ASSETS.fetch(new Request(new URL('/rider', url), request));
+        const h = new Headers(res.headers);
+        h.set('cache-control', 'no-store'); h.set('referrer-policy', 'no-referrer'); h.set('x-robots-tag', 'noindex');
+        return new Response(res.body, { status: res.status, headers: h });
+      }
+      // Stage 8b: a shared list (/l/<code>), opened with a PIN by the person the buyer shops for.
+      if (/^\/l\/[a-z0-9]{10}$/.test(url.pathname)) {
+        const res = await env.ASSETS.fetch(new Request(new URL('/list', url), request));
         const h = new Headers(res.headers);
         h.set('cache-control', 'no-store'); h.set('referrer-policy', 'no-referrer'); h.set('x-robots-tag', 'noindex');
         return new Response(res.body, { status: res.status, headers: h });
@@ -382,6 +390,7 @@ async function api(request, env, url, ctx) {
   const pilotRes = await pilotRoutes(request, env, url, { currentUser, json, wait, isAdmin: isAdminU }); if (pilotRes) return pilotRes;
   const accRes = await accountRoutes(request, env, url, { currentUser, json, myShop, isAdmin: isAdminU, cookie }); if (accRes) return accRes;
   const buyerRes = await buyerRoutes(request, env, url, { currentUser, json, wait }); if (buyerRes) return buyerRes;
+  const shareRes = await shareRoutes(request, env, url, { currentUser, json, wait }); if (shareRes) return shareRes;
   const lookRes = await lookingRoutes(request, env, url, { currentUser, json, myShop }); if (lookRes) return lookRes;
   const lookShop = await shopWantRoutes(request, env, url, { currentUser, json, myShop, isPro }); if (lookShop) return lookShop;
   // A piece whose hold ended is free again: tell the people who saved it.

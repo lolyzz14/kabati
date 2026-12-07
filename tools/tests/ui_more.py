@@ -21,7 +21,7 @@ def signin(b, email, w=375):
     return pg, errs
 
 r = urllib.request.urlopen(urllib.request.Request(BASE + '/', headers={'Accept-Encoding': 'br'}))
-ok(r.headers.get('content-encoding') == 'br' and int(r.headers.get('content-length') or len(r.read())) < 163000, 'the page comes fully compressed (Brotli)')  # 159 KB before Stage 8a; the Looking for tab and type names added about 1.5 KB
+ok(r.headers.get('content-encoding') == 'br' and int(r.headers.get('content-length') or len(r.read())) < 166000, 'the page comes fully compressed (Brotli)')  # 159 KB before Stage 8a; the Looking for tab and type names added about 1.5 KB; Stage 8b (shopping for others) about 2.9 KB
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     urllib.request.urlopen(BASE + '/api/me').read()

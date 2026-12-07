@@ -2,7 +2,7 @@
 // Complaints on orders, ratings, "Already sold?" reports, the weekly "Still there?" check, reports about shops,
 // shop health, the Verified seller badge, and the secret checks for rating rings (shops run by the same person
 // whose "buyers" only buy from each other). Buyers and sellers never see the ring checks; only the admin does.
-import { note } from './buyers.js';
+import { note, whoOf } from './buyers.js';
 
 const ID_BASE = 100000;
 const DAY = 86400000;
@@ -214,7 +214,7 @@ export async function sweepTrust(env) {
     else continue;
     (c.hist = c.hist || []).push([now, c.status]);
     await env.DB.prepare('UPDATE orders SET data = ?, updated_at = ? WHERE id = ?').bind(JSON.stringify(d), now, o.id).run();
-    if (msgB && o.buyer_user) await note(env, o.buyer_user, { type: 'order', shop: d.shopHandle, text: msgB, instant: true, force: true });
+    if (msgB && o.buyer_user) await note(env, o.buyer_user, { type: 'order', shop: d.shopHandle, text: msgB, pid: d.for || '', instant: true, force: true });
     if (msgS) { const ow = await env.DB.prepare('SELECT owner_id FROM shops WHERE id = ?').bind(o.shop_id).first(); if (ow) await note(env, ow.owner_id, { type: 'order', shop: d.shopHandle, text: msgS, instant: true, force: true }); }
   }
   // "Already sold?" reports with no answer in 24 hours: the piece is hidden and it counts as out of date.
@@ -285,7 +285,7 @@ export async function trustRoutes(request, env, url, { currentUser, json, myShop
   const body = m === 'GET' ? {} : await request.json().catch(() => ({}));
   const now = Date.now();
   const shop = await myShop(env, u);
-  const tell = async (userId, text, shopHandle) => { if (userId) await note(env, userId, { type: 'order', shop: shopHandle || '', text, instant: true, force: true }, wait); };
+  const tell = async (who, text, shopHandle) => { const { id: userId, pid } = whoOf(who); if (userId) await note(env, userId, { type: 'order', shop: shopHandle || '', text, pid, instant: true, force: true }, wait); };
   const ownerOf = async shopId => (await env.DB.prepare('SELECT owner_id FROM shops WHERE id = ?').bind(shopId).first() || {}).owner_id;
   const ownPhoto = x => typeof x === 'string' && x.startsWith('/photos/' + u.id + '/') && x.length < 200 && !x.includes('..');
 
@@ -344,7 +344,7 @@ export async function trustRoutes(request, env, url, { currentUser, json, myShop
       if (!isSeller) return json({ error: 'Only the shop can ask for time.' }, 403);
       if (c.status !== 'shop') return json({ error: 'This complaint has moved on.' }, 400);
       c.timeAsk = true; await save();
-      await tell(o.buyer_user, `${d.shopName} asked for more time to fix your complaint. You can give them time in Orders.`, d.shopHandle);
+      await tell(o, `${d.shopName} asked for more time to fix your complaint. You can give them time in Orders.`, d.shopHandle);
       return json({ ok: true });
     }
     if (act === 'sorted' || act === 'refund' || act === 'return') { // the shop says it's sorted; the buyer confirms
@@ -354,7 +354,7 @@ export async function trustRoutes(request, env, url, { currentUser, json, myShop
       if (!agreed) return json({ error: 'Choose what you agreed.' }, 400);
       c.status = 'confirm'; c.agreed = agreed; c.dueAt = now + RULES.confirmDays * DAY; log('confirm');
       await save();
-      await tell(o.buyer_user, `${d.shopName} says your complaint is sorted (${agreed.toLowerCase()}). Is it? Answer in Orders.`, d.shopHandle);
+      await tell(o, `${d.shopName} says your complaint is sorted (${agreed.toLowerCase()}). Is it? Answer in Orders.`, d.shopHandle);
       return json({ ok: true });
     }
     if (act === 'answer') { // the buyer: is it sorted?
@@ -371,7 +371,7 @@ export async function trustRoutes(request, env, url, { currentUser, json, myShop
       if (!photos.length) return json({ error: 'Add at least one photo.' }, 400);
       c.proof = (c.proof || []).concat(photos).slice(0, 10); c.status = 'kabati'; c.shopSaid = 'sent ' + photos.length + ' photo' + (photos.length > 1 ? 's' : '') + ' as proof'; log('kabati');
       await save();
-      await tell(o.buyer_user, `${d.shopName} disagrees with your complaint and sent their proof. Kabati will compare both sides and decide.`, d.shopHandle);
+      await tell(o, `${d.shopName} disagrees with your complaint and sent their proof. Kabati will compare both sides and decide.`, d.shopHandle);
       return json({ ok: true });
     }
     return json({ error: 'That didn’t work. Refresh the page and try again.' }, 400);
@@ -497,10 +497,10 @@ export async function trustRoutes(request, env, url, { currentUser, json, myShop
       await trustDirty(env);
       const owner = await ownerOf(o.shop_id);
       if (body.decide === 'up') {
-        await tell(o.buyer_user, c.type === 'never' ? `Kabati decided in your favour. ${d.shopName} must refund you in full.` : `Kabati decided in your favour. Send the piece back and ${d.shopName} refunds you, including delivery.`, d.shopHandle);
+        await tell(o, c.type === 'never' ? `Kabati decided in your favour. ${d.shopName} must refund you in full.` : `Kabati decided in your favour. Send the piece back and ${d.shopName} refunds you, including delivery.`, d.shopHandle);
         await tell(owner, `Kabati upheld ${d.buyer}’s complaint. Please refund them${c.type === 'never' ? ' in full' : ' when the piece comes back'}. It counts on your shop page.`, d.shopHandle);
       } else if (body.decide === 'no') {
-        await tell(o.buyer_user, `Kabati reviewed your complaint about ${d.shopName}. The order record shows ${c.type === 'never' ? 'it was delivered' : 'the piece matched the listing'}, so it wasn’t upheld.`, d.shopHandle);
+        await tell(o, `Kabati reviewed your complaint about ${d.shopName}. The order record shows ${c.type === 'never' ? 'it was delivered' : 'the piece matched the listing'}, so it wasn’t upheld.`, d.shopHandle);
         await tell(owner, `Kabati reviewed ${d.buyer}’s complaint and didn’t uphold it. It doesn’t count against you.`, d.shopHandle);
       }
       return json({ ok: true });

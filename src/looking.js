@@ -145,8 +145,8 @@ export async function wantCheck(env, shop, item) {
     told++;
     const what = TYPE_NAMES[post.g][post.type];
     await note(env, r.user_id, {
-      type: 'want', shop: shop.handle, item: item.id, instant: true, queue, url: '/?looking=' + r.id, data: { want: r.id },
-      text: `A match for your Looking For (${what}${post.who ? ', for ' + post.who : ''}): ${item.name}, KSh ${fmt(item.price)}${s.of ? ` · ${s.met} of ${s.of} wishes` : ''}`,
+      type: 'want', shop: shop.handle, item: item.id, instant: true, queue, url: '/?looking=' + r.id, data: { want: r.id }, pid: post.who || '',
+      text: `A match for your Looking For (${what}): ${item.name}, KSh ${fmt(item.price)}${s.of ? ` · ${s.met} of ${s.of} wishes` : ''}`,
     });
   }
   if (queue.length) await pushLater(env, queue);
@@ -159,7 +159,7 @@ export async function wantSweep(env, now = Date.now()) {
   for (const r of rows) {
     const d = parse(r.data, {}); d.asked = now;
     await env.DB.prepare('UPDATE wants SET data = ? WHERE id = ?').bind(JSON.stringify(d), r.id).run();
-    await note(env, r.user_id, { type: 'want', text: `Still looking for ${TYPE_NAMES[r.g][r.type] || 'your piece'}? Your Looking For post has ended. Tap to keep it for another ${POST_DAYS} days.`, url: '/?looking=' + r.id, data: { want: r.id, ended: 1 } });
+    await note(env, r.user_id, { type: 'want', pid: d.who || '', text: `Still looking for ${TYPE_NAMES[r.g][r.type] || 'your piece'}? Your Looking For post has ended. Tap to keep it for another ${POST_DAYS} days.`, url: '/?looking=' + r.id, data: { want: r.id, ended: 1 } });
   }
   // Old "told" records for posts that are gone.
   await env.DB.prepare('DELETE FROM want_told WHERE want_id NOT IN (SELECT id FROM wants)').run();
@@ -230,7 +230,7 @@ export async function lookingRoutes(request, env, url, { currentUser, json, mySh
       name: str(x && x.name, 30), g: x && x.g === 'm' ? 'm' : 'w', // (names are unique: see the filter below)
       sizes: (Array.isArray(x && x.sizes) ? x.sizes : []).slice(0, 8).map(z => (typeof z === 'number' ? z : str(z, 6))).filter(Boolean),
       shoe: (Array.isArray(x && x.shoe) ? x.shoe : []).slice(0, 4).map(Number).filter(n => n > 0),
-    })).filter((x, i, all) => x.name && all.findIndex(y => y.name === x.name) === i);
+    })).filter((x, i, all) => x.name && !/^me$/i.test(x.name) && all.findIndex(y => y.name === x.name) === i);
     if (Array.isArray(body.people) && body.people.length > MAX_PEOPLE) return json({ error: `You can shop for ${MAX_PEOPLE} people besides yourself.` }, 400);
     const prefs = parse((await env.DB.prepare('SELECT data FROM buyer_prefs WHERE user_id = ?').bind(u.id).first() || {}).data, {});
     // A person who is removed takes their Looking For posts with them.
@@ -241,7 +241,16 @@ export async function lookingRoutes(request, env, url, { currentUser, json, mySh
         if (!gone.includes(parse(r.data, {}).who || '')) continue;
         await env.DB.batch([env.DB.prepare('DELETE FROM wants WHERE id = ?').bind(r.id), env.DB.prepare('DELETE FROM want_told WHERE want_id = ?').bind(r.id)]);
       }
+      // Stage 8b (10A): their saves, price alerts, alerts and shared list go too. Orders stay (the shop's records
+      // need them) and show "was for …".
+      const g = JSON.stringify(gone);
+      await env.DB.batch(['reacts', 'watches', 'notes', 'share_lists'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ? AND pid IN (SELECT value FROM json_each(?))`).bind(u.id, g)));
+      prefs.searches = (prefs.searches || []).filter(x => !gone.includes(x.pid || ''));
     }
+    // Remembered delivery details (8A) stay with the person.
+    const was = {};
+    (prefs.people || []).forEach(x => { if (x.ship) was[x.name] = x.ship; });
+    people.forEach(x => { if (was[x.name]) x.ship = was[x.name]; });
     prefs.people = people;
     await env.DB.prepare('INSERT INTO buyer_prefs (user_id, data) VALUES (?, ?) ON CONFLICT (user_id) DO UPDATE SET data = excluded.data').bind(u.id, JSON.stringify(prefs)).run();
     return json({ ok: true, people });
@@ -424,8 +433,8 @@ export async function shopWantRoutes(request, env, url, { currentUser, json, myS
     ]);
     const queue = [];
     await note(env, row.user_id, {
-      type: 'want', shop: shop.handle, item: ID_BASE + rid, instant: true, queue, url: '/?looking=' + row.id, data: { want: row.id, offer: 1 },
-      text: `@${shop.handle} has a piece for your Looking For (${TYPE_NAMES[post.g][post.type]}${post.who ? ', for ' + post.who : ''}): ${hit.r.name}, KSh ${fmt(hit.r.price)}${hit.s.of ? ` · ${hit.s.met} of ${hit.s.of} wishes` : ''}`,
+      type: 'want', shop: shop.handle, item: ID_BASE + rid, instant: true, queue, url: '/?looking=' + row.id, data: { want: row.id, offer: 1 }, pid: post.who || '',
+      text: `@${shop.handle} has a piece for your Looking For (${TYPE_NAMES[post.g][post.type]}): ${hit.r.name}, KSh ${fmt(hit.r.price)}${hit.s.of ? ` · ${hit.s.met} of ${hit.s.of} wishes` : ''}`,
     });
     if (queue.length) await pushLater(env, queue);
     return json({ ok: true });

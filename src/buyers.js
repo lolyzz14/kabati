@@ -19,6 +19,12 @@ async function prefsOf(env, userId) {
 }
 const muted = (p, type, shop) => !!(p.mute && (p.mute['all|' + type] || (shop && p.mute[shop + '|' + type])));
 const sizeList = s => (s == null || s === 0 || s === '' ? [] : Array.isArray(s) ? s : [s]).map(x => String(x).toLowerCase());
+// Stage 8b: the people a buyer shops for (names, unique per account). '' is the buyer.
+const peopleOf = p => (p.people || []).filter(x => x && x.name);
+export const pidOk = (p, pid) => !pid || peopleOf(p).some(x => x.name === pid);
+// An order or payment request (with its data) stands for its buyer and who it's for.
+export const whoOf = x => (x && typeof x === 'object' ? { id: x.buyer_user, pid: (typeof x.data === 'string' ? parse(x.data, {}) : x.data || {}).for || '' } : { id: x, pid: '' });
+const forLine = (pid, text) => (pid ? `For ${pid}: ${text}` : text);
 const fitsSize = (p, item) => { const want = sizeList(p.size); return !want.length || item.size == null || item.size === '' || want.includes(String(item.size).toLowerCase()); };
 
 // Make an alert. Instant ones go to the phone now (or at 7am if the buyer has quiet nights on);
@@ -29,11 +35,13 @@ export async function note(env, userId, n, wait) {
   const now = Date.now();
   const instant = !!n.instant;
   const hold = instant && !n.force && p.quiet && isQuietTime(now);
-  const r = await env.DB.prepare('INSERT INTO notes (user_id, type, shop, item, text, data, instant, pushed, seen, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)')
-    .bind(userId, n.type, n.shop || '', n.item || null, n.text, JSON.stringify(n.data || {}), instant ? 1 : 0, instant && !hold ? 1 : 0, now).run();
-  if (instant && !hold && n.queue) n.queue.push([userId, { title: 'Kabati', body: n.text, url: n.url || '/?alerts=1', tag: 'n' + r.meta.last_row_id }]);
+  // Order updates keep their person even after the buyer stops shopping for them (10A: "was for Mum").
+  const pid = n.pid && (n.type === 'order' || pidOk(p, n.pid)) ? str(n.pid, 30) : '';
+  const r = await env.DB.prepare('INSERT INTO notes (user_id, type, shop, item, text, data, instant, pushed, seen, created_at, pid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)')
+    .bind(userId, n.type, n.shop || '', n.item || null, n.text, JSON.stringify(n.data || {}), instant ? 1 : 0, instant && !hold ? 1 : 0, now, pid).run();
+  if (instant && !hold && n.queue) n.queue.push([userId, { title: 'Kabati', body: forLine(pid, n.text), url: n.url || '/?alerts=1', tag: 'n' + r.meta.last_row_id }]);
   else if (instant && !hold) {
-    const job = pushTo(env, userId, { title: 'Kabati', body: n.text, url: n.url || (n.type === 'order' ? '/?orders=1' : '/?alerts=1'), tag: 'n' + r.meta.last_row_id });
+    const job = pushTo(env, userId, { title: 'Kabati', body: forLine(pid, n.text), url: n.url || (n.type === 'order' ? '/?orders=1' : '/?alerts=1'), tag: 'n' + r.meta.last_row_id });
     if (wait) wait(job); else await job;
   }
 }
@@ -45,15 +53,17 @@ export async function onNewItem(env, shop, item, wait) {
   const told = new Set();
   for (const f of followers) {
     const p = await prefsOf(env, f.user_id);
-    if (!fitsSize(p, item)) continue;
+    const who = whoFits(p, item);
+    if (!who) continue;
     told.add(f.user_id);
+    const inSize = who.sized ? (who.pid ? ` in ${who.pid}’s size` : ' in your size') : '';
     // One "new pieces" alert per shop until it's seen: count up instead of adding more.
-    const open = await env.DB.prepare("SELECT id, data FROM notes WHERE user_id = ? AND type = 'new' AND shop = ? AND seen = 0 AND created_at > ?").bind(f.user_id, shop.handle, Date.now() - DAY).first();
+    const open = await env.DB.prepare("SELECT id, data FROM notes WHERE user_id = ? AND type = 'new' AND shop = ? AND seen = 0 AND created_at > ? AND pid = ?").bind(f.user_id, shop.handle, Date.now() - DAY, who.pid).first();
     if (open) {
       const d = parse(open.data, {}); d.n = (d.n || 1) + 1;
-      await env.DB.prepare('UPDATE notes SET text = ?, data = ?, item = ? WHERE id = ?').bind(`${shopName} added ${d.n} new pieces${sizeList(p.size).length ? ' in your size' : ''}`, JSON.stringify(d), item.id, open.id).run();
+      await env.DB.prepare('UPDATE notes SET text = ?, data = ?, item = ? WHERE id = ?').bind(`${shopName} added ${d.n} new pieces${inSize}`, JSON.stringify(d), item.id, open.id).run();
     } else {
-      await note(env, f.user_id, { type: 'new', shop: shop.handle, item: item.id, text: `${shopName} added a new piece${sizeList(p.size).length ? ' in your size' : ''}: ${item.name}, KSh ${fmt(item.price)}`, data: { n: 1 } }, wait);
+      await note(env, f.user_id, { type: 'new', shop: shop.handle, item: item.id, pid: who.pid, text: `${shopName} added a new piece${inSize}: ${item.name}, KSh ${fmt(item.price)}`, data: { n: 1 } }, wait);
     }
   }
   // Saved searches
@@ -61,9 +71,24 @@ export async function onNewItem(env, shop, item, wait) {
   for (const r of all) {
     if (told.has(r.user_id)) continue;
     const p = parse(r.data, {});
-    const hit = (p.searches || []).find(s => s.on && s.crit && searchMatch(s.crit, item, shop));
-    if (hit) await note(env, r.user_id, { type: 'search', shop: shop.handle, item: item.id, text: `New match for “${hit.label}”: ${item.name}, KSh ${fmt(item.price)}` }, wait);
+    const hit = (p.searches || []).find(s => s.on && s.crit && pidOk(p, s.pid) && searchMatch(s.crit, item, shop));
+    if (hit) await note(env, r.user_id, { type: 'search', shop: shop.handle, item: item.id, pid: hit.pid || '', text: `New match for “${hit.label}”: ${item.name}, KSh ${fmt(item.price)}` }, wait);
   }
+}
+// Who a new piece from a followed shop fits: the buyer first, then the people they shop for (their Women/Men
+// and sizes). A buyer with no sizes set still hears about every piece, as before.
+function whoFits(p, item) {
+  const mine = sizeList(p.size);
+  const ig = item.g || '';
+  if (mine.length && fitsSize(p, item)) return { pid: '', sized: item.size != null && item.size !== '' };
+  for (const x of peopleOf(p)) {
+    if (ig && x.g && ig !== x.g) continue;
+    const z = (item.type === 'shoes' ? x.shoe || [] : x.sizes || []).map(v => String(v).toLowerCase());
+    if (!z.length || item.size == null || item.size === '') continue;
+    if (z.includes(String(item.size).toLowerCase())) return { pid: x.name, sized: true };
+  }
+  if (!mine.length) return { pid: '', sized: false };
+  return null;
 }
 function searchMatch(c, item, shop) {
   if (c.cat && c.cat !== 'all' && c.cat !== item.cat && !(c.cat === 'home' && ['home', 'pillow', 'vase'].includes(item.cat))) return false;
@@ -85,24 +110,24 @@ export async function onPriceDrop(env, shop, item, oldPrice, wait) {
   const text = `Price drop: ${item.name} at ${shopName} is now KSh ${fmt(item.price)} (was ${fmt(oldPrice)})`;
   const told = new Set();
   // Price alerts: straight away, if the new price is at or under what they asked for.
-  const w = (await env.DB.prepare('SELECT user_id, at FROM watches WHERE item_id = ?').bind(item.rid).all()).results;
+  const w = (await env.DB.prepare('SELECT user_id, at, pid FROM watches WHERE item_id = ?').bind(item.rid).all()).results;
   for (const x of w) {
     if (x.at && item.price > x.at) continue;
     told.add(x.user_id);
-    await note(env, x.user_id, { type: 'price', shop: shop.handle, item: item.id, text, instant: true }, wait);
+    await note(env, x.user_id, { type: 'price', shop: shop.handle, item: item.id, pid: x.pid, text, instant: true }, wait);
   }
   // People who saved it, or said it was too pricey: in the round-up.
-  const r = (await env.DB.prepare("SELECT user_id, kind, offer FROM reacts WHERE item_id = ? AND kind IN ('want', 'price')").bind(item.rid).all()).results;
+  const r = (await env.DB.prepare("SELECT user_id, kind, offer, pid FROM reacts WHERE item_id = ? AND kind IN ('want', 'price')").bind(item.rid).all()).results;
   for (const x of r) {
     if (told.has(x.user_id)) continue;
     told.add(x.user_id);
-    await note(env, x.user_id, { type: 'price', shop: shop.handle, item: item.id, text: x.kind === 'price' && x.offer && item.price <= x.offer ? `${text}. That’s the price you said you’d pay.` : text, instant: x.kind === 'price' && x.offer && item.price <= x.offer }, wait);
+    await note(env, x.user_id, { type: 'price', shop: shop.handle, item: item.id, pid: x.pid, text: x.kind === 'price' && x.offer && item.price <= x.offer ? `${text}. That’s the price you said you’d pay.` : text, instant: x.kind === 'price' && x.offer && item.price <= x.offer }, wait);
   }
 }
 
 export async function onFreeAgain(env, shop, item, wait) {
-  const r = (await env.DB.prepare("SELECT user_id FROM reacts WHERE item_id = ? AND kind = 'want'").bind(item.rid).all()).results;
-  for (const x of r) await note(env, x.user_id, { type: 'free', shop: shop.handle, item: item.id, text: `Free again: the ${item.name} you saved is no longer on hold`, instant: true }, wait);
+  const r = (await env.DB.prepare("SELECT user_id, pid FROM reacts WHERE item_id = ? AND kind = 'want'").bind(item.rid).all()).results;
+  for (const x of r) await note(env, x.user_id, { type: 'free', shop: shop.handle, item: item.id, pid: x.pid, text: `Free again: the ${item.name} you saved is no longer on hold`, instant: true }, wait);
 }
 
 // When 5 or more people save a piece in a day, the others who saved it hear it's going fast (once).
@@ -115,8 +140,8 @@ async function checkGoingFast(env, rid, wait) {
   if (n < 5) return;
   d.fast = Date.now();
   await env.DB.prepare('UPDATE items SET data = ? WHERE rowid = ?').bind(JSON.stringify(d), rid).run();
-  const r = (await env.DB.prepare("SELECT user_id FROM reacts WHERE item_id = ? AND kind = 'want'").bind(rid).all()).results;
-  for (const x of r) await note(env, x.user_id, { type: 'fast', shop: row.handle, item: ID_BASE + rid, text: `Going fast: ${n} people saved the ${row.name} today` }, wait);
+  const r = (await env.DB.prepare("SELECT user_id, pid FROM reacts WHERE item_id = ? AND kind = 'want'").bind(rid).all()).results;
+  for (const x of r) await note(env, x.user_id, { type: 'fast', shop: row.handle, item: ID_BASE + rid, pid: x.pid, text: `Going fast: ${n} people saved the ${row.name} today` }, wait);
 }
 
 // ---- Counts sellers see on their pieces
@@ -147,7 +172,7 @@ export async function sendRoundups(env, kind) {
     const by = {};
     rows.forEach(r => (by[r.user_id] = by[r.user_id] || []).push(r));
     for (const [uid, list] of Object.entries(by)) {
-      out.push([uid, { title: 'Kabati', body: list.length === 1 ? list[0].text : `${list.length} alerts while you slept. ${list[0].text}`, url: '/?alerts=1', tag: 'morning' }]);
+      out.push([uid, { title: 'Kabati', body: list.length === 1 ? forLine(list[0].pid, list[0].text) : `${list.length} alerts while you slept. ${forLine(list[0].pid, list[0].text)}`, url: '/?alerts=1', tag: 'morning' }]);
       list.forEach(r => done.push(r.id));
     }
     await pushLater(env, out); await markPushed(done);
@@ -161,7 +186,7 @@ export async function sendRoundups(env, kind) {
   for (const [uid, list] of Object.entries(by)) {
     const p = P[uid] || {};
     if (p.quiet && isQuietTime(now)) continue;
-    out.push([uid, { title: 'Your Kabati round-up', body: list.length === 1 ? list[0].text : `${list.length} new things for you. ${list[0].text}`, url: '/?alerts=1', tag: 'roundup' }]);
+    out.push([uid, { title: 'Your Kabati round-up', body: list.length === 1 ? forLine(list[0].pid, list[0].text) : `${list.length} new things for you. ${forLine(list[0].pid, list[0].text)}`, url: '/?alerts=1', tag: 'roundup' }]);
     list.forEach(r => done.push(r.id));
   }
   await pushLater(env, out); await markPushed(done);
@@ -183,16 +208,16 @@ export async function buyerRoutes(request, env, url, { currentUser, json, wait }
   // Everything a buyer has, in one go.
   if (p === '/api/buyer' && m === 'GET') {
     const [re, fo, wa, pr] = await Promise.all([
-      env.DB.prepare('SELECT item_id, kind, offer FROM reacts WHERE user_id = ?').bind(u.id).all(),
+      env.DB.prepare('SELECT item_id, kind, offer, pid FROM reacts WHERE user_id = ?').bind(u.id).all(),
       env.DB.prepare('SELECT s.handle FROM follows f JOIN shops s ON s.id = f.shop_id WHERE f.user_id = ?').bind(u.id).all(),
-      env.DB.prepare('SELECT item_id, at FROM watches WHERE user_id = ?').bind(u.id).all(),
+      env.DB.prepare('SELECT item_id, at, pid FROM watches WHERE user_id = ?').bind(u.id).all(),
       prefsOf(env, u.id),
     ]);
-    const reactions = {}, offers = {}, watch = {}, followed = {};
-    re.results.forEach(r => { reactions[ID_BASE + r.item_id] = r.kind; if (r.offer) offers[ID_BASE + r.item_id] = r.offer; });
-    wa.results.forEach(r => { watch[ID_BASE + r.item_id] = { at: r.at || 0 }; });
+    const reactions = {}, offers = {}, watch = {}, followed = {}, rfor = {};
+    re.results.forEach(r => { reactions[ID_BASE + r.item_id] = r.kind; if (r.offer) offers[ID_BASE + r.item_id] = r.offer; if (r.pid) rfor[ID_BASE + r.item_id] = r.pid; });
+    wa.results.forEach(r => { watch[ID_BASE + r.item_id] = { at: r.at || 0, pid: r.pid || '' }; });
     fo.results.forEach(r => { followed[r.handle] = true; });
-    return json({ reactions, offers, watch, followed, prefs: pr });
+    return json({ reactions, offers, watch, followed, rfor, prefs: pr });
   }
 
   if (p === '/api/buyer/react' && m === 'POST') {
@@ -203,8 +228,10 @@ export async function buyerRoutes(request, env, url, { currentUser, json, wait }
     else {
       const kind = ['want', 'size', 'price'].includes(body.kind) ? body.kind : 'want';
       const offer = kind === 'price' ? Math.max(0, Math.min(1000000, Math.round(Number(body.offer) || 0))) : 0;
-      await env.DB.prepare('INSERT INTO reacts (user_id, item_id, kind, offer, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, item_id) DO UPDATE SET kind = excluded.kind, offer = excluded.offer')
-        .bind(u.id, rid, kind, offer || null, Date.now()).run();
+      const pid = str(body.pid, 30);
+      if (pid && !pidOk(await prefsOf(env, u.id), pid)) return json({ error: 'Add this person first.' }, 400);
+      await env.DB.prepare('INSERT INTO reacts (user_id, item_id, kind, offer, created_at, pid) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, item_id) DO UPDATE SET kind = excluded.kind, offer = excluded.offer, pid = excluded.pid')
+        .bind(u.id, rid, kind, offer || null, Date.now(), pid).run();
       if (kind === 'want') { const job = checkGoingFast(env, rid, wait); if (wait) wait(job); else await job; }
     }
     return json({ ok: true });
@@ -223,28 +250,34 @@ export async function buyerRoutes(request, env, url, { currentUser, json, wait }
     if (body.on === false) { await env.DB.prepare('DELETE FROM watches WHERE user_id = ? AND item_id = ?').bind(u.id, rid).run(); return json({ ok: true }); }
     const item = await env.DB.prepare('SELECT price FROM items WHERE rowid = ?').bind(rid).first();
     if (!item) return json({ error: 'That piece isn’t on Kabati any more.' }, 404);
-    const have = await env.DB.prepare('SELECT COUNT(*) AS n FROM watches WHERE user_id = ? AND item_id != ?').bind(u.id, rid).first();
-    if (have.n >= FREE_WATCHES) return json({ error: `You can have ${FREE_WATCHES} price alerts. Remove one to add another.` }, 400);
+    // 3 price alerts for the buyer, and 3 for each person they shop for (Liz, 7 Dec 2026, 4B).
+    const pid = str(body.pid, 30);
+    if (pid && !pidOk(await prefsOf(env, u.id), pid)) return json({ error: 'Add this person first.' }, 400);
+    const have = await env.DB.prepare('SELECT COUNT(*) AS n FROM watches WHERE user_id = ? AND item_id != ? AND pid = ?').bind(u.id, rid, pid).first();
+    if (have.n >= FREE_WATCHES) return json({ error: `You can have ${FREE_WATCHES} price alerts${pid ? ' for ' + pid : ''}. Remove one to add another.` }, 400);
     const at = Math.round(Number(body.at) || 0);
     if (at && at >= item.price) return json({ error: 'Pick a price below the current one.' }, 400);
-    await env.DB.prepare('INSERT INTO watches (user_id, item_id, at, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, item_id) DO UPDATE SET at = excluded.at').bind(u.id, rid, at || null, Date.now()).run();
+    await env.DB.prepare('INSERT INTO watches (user_id, item_id, at, created_at, pid) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, item_id) DO UPDATE SET at = excluded.at, pid = excluded.pid').bind(u.id, rid, at || null, Date.now(), pid).run();
     return json({ ok: true });
   }
 
   if (p === '/api/buyer/prefs' && m === 'PUT') {
     const cur = await prefsOf(env, u.id);
     const size = Array.isArray(body.size) ? body.size.slice(0, 12).map(x => (typeof x === 'number' ? x : str(x, 12))) : (typeof body.size === 'number' || typeof body.size === 'string' ? body.size : cur.size || 0);
-    const searches = Array.isArray(body.searches) ? body.searches.slice(0, 10).map(s => ({ id: str(s.id, 30), label: str(s.label, 160), on: !!s.on, crit: s.crit && typeof s.crit === 'object' ? { cat: str(s.crit.cat, 20), sub: str(s.crit.sub, 30), size: s.crit.size, maxPrice: Math.round(Number(s.crit.maxPrice) || 0), area: str(s.crit.area, 60), query: str(s.crit.query, 60) } : null })) : cur.searches || [];
+    const searches = Array.isArray(body.searches) ? body.searches.slice(0, 60).map(s => ({ id: str(s.id, 30), pid: pidOk(cur, str(s.pid, 30)) ? str(s.pid, 30) : '', label: str(s.label, 160), on: !!s.on, crit: s.crit && typeof s.crit === 'object' ? { cat: str(s.crit.cat, 20), sub: str(s.crit.sub, 30), size: s.crit.size, maxPrice: Math.round(Number(s.crit.maxPrice) || 0), area: str(s.crit.area, 60), query: str(s.crit.query, 60) } : null })) : cur.searches || [];
     const mute = body.mute && typeof body.mute === 'object' ? Object.fromEntries(Object.entries(body.mute).filter(([k, v]) => v && k.length < 80).slice(0, 100)) : cur.mute || {};
     // Keep everything else saved here (e.g. the people they shop for, from Looking For).
-    const data = { ...cur, size, searches, mute, quiet: body.quiet !== undefined ? !!body.quiet : !!cur.quiet };
+    // 10 saved searches for the buyer, and 10 for each person they shop for (4B).
+    const per = {};
+    const kept = searches.filter(s => (per[s.pid] = (per[s.pid] || 0) + 1) <= 10);
+    const data = { ...cur, size, searches: kept, mute, quiet: body.quiet !== undefined ? !!body.quiet : !!cur.quiet, askWho: body.askWho !== undefined ? !!body.askWho : !!cur.askWho };
     await env.DB.prepare('INSERT INTO buyer_prefs (user_id, data) VALUES (?, ?) ON CONFLICT (user_id) DO UPDATE SET data = excluded.data').bind(u.id, JSON.stringify(data)).run();
     return json({ ok: true });
   }
 
   if (p === '/api/notes' && m === 'GET') {
-    const rows = (await env.DB.prepare('SELECT id, type, shop, item, text, seen, created_at FROM notes WHERE user_id = ? ORDER BY created_at DESC LIMIT 60').bind(u.id).all()).results;
-    return json({ list: rows.map(r => ({ id: 'r' + r.id, type: r.type, shop: r.shop, item: r.item, t: r.text, ts: r.created_at, unread: !r.seen })), unread: rows.filter(r => !r.seen).length });
+    const rows = (await env.DB.prepare('SELECT id, type, shop, item, text, seen, created_at, pid FROM notes WHERE user_id = ? ORDER BY created_at DESC LIMIT 60').bind(u.id).all()).results;
+    return json({ list: rows.map(r => ({ id: 'r' + r.id, type: r.type, shop: r.shop, item: r.item, t: r.text, ts: r.created_at, unread: !r.seen, pid: r.pid || '' })), unread: rows.filter(r => !r.seen).length });
   }
   if (p === '/api/notes/seen' && m === 'POST') {
     await env.DB.prepare('UPDATE notes SET seen = 1 WHERE user_id = ? AND seen = 0').bind(u.id).run();
