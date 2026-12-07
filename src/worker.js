@@ -10,14 +10,14 @@ import { buyerRoutes, sendRoundups, onFreeAgain } from './buyers.js';
 import { orderRoutes, sweepHolds } from './orders.js';
 import { trustRoutes, refreshTrust } from './trust.js';
 import { riderRoutes } from './riders.js';
-import { planRoutes, planReminders, stkCallback, c2bRoutes, planSweep } from './plans.js';
+import { planRoutes, planReminders, stkCallback, c2bRoutes, planSweep, isPro } from './plans.js';
 import { errorRoutes, logError, sweepErrors, phoneLabel } from './errors.js';
 import { accountRoutes } from './account.js';
 import { pilotRoutes, pilotMe, pilotSummary } from './pilot.js';
 import { sellerWeekly, isWeeklyRun } from './seller.js';
 import { videoRoutes, videoFile, sweepVideos } from './videos.js';
 import { igRoutes, runPost, igSweep } from './instagram.js';
-import { lookingRoutes, wantSweep } from './looking.js';
+import { lookingRoutes, wantSweep, shopWantRoutes, wantRoundup } from './looking.js';
 
 const SESSION_DAYS = 90;
 const CODE_MINUTES = 10;
@@ -106,6 +106,7 @@ export default {
     job('Error log clean-up', sweepErrors(env));
     job('Video clean-up', sweepVideos(env));
     if (event.cron === '0 16 * * *') job('Looking For: still looking?', wantSweep(env));
+    if (event.cron === '0 16 * * *' || event.cron === '0 4 * * *') job('Looking For: new posts for shops', wantRoundup(env, isPro));
     if (event.cron === '0 16 * * *') job('Pilot summary', pilotSummary(env));
     if (isWeeklyRun(event.cron)) job('Seller weekly round-up', sellerWeekly(env));
   },
@@ -382,6 +383,7 @@ async function api(request, env, url, ctx) {
   const accRes = await accountRoutes(request, env, url, { currentUser, json, myShop, isAdmin: isAdminU, cookie }); if (accRes) return accRes;
   const buyerRes = await buyerRoutes(request, env, url, { currentUser, json, wait }); if (buyerRes) return buyerRes;
   const lookRes = await lookingRoutes(request, env, url, { currentUser, json, myShop }); if (lookRes) return lookRes;
+  const lookShop = await shopWantRoutes(request, env, url, { currentUser, json, myShop, isPro }); if (lookShop) return lookShop;
   // A piece whose hold ended is free again: tell the people who saved it.
   const onFree = async row => {
     const shop = await env.DB.prepare('SELECT * FROM shops WHERE id = ?').bind(row.shop_id).first();

@@ -374,6 +374,14 @@ CREATE TABLE IF NOT EXISTS want_told (
   created_at INTEGER NOT NULL,
   PRIMARY KEY (want_id, item_id)
 );
+CREATE TABLE IF NOT EXISTS want_offers (
+  want_id INTEGER NOT NULL,
+  item_id INTEGER NOT NULL,
+  shop_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (want_id, item_id)
+);
+CREATE INDEX IF NOT EXISTS want_offers_shop ON want_offers(shop_id, created_at);
 CREATE TABLE IF NOT EXISTS counts (
   day TEXT NOT NULL,
   k TEXT NOT NULL,

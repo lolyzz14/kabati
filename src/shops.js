@@ -87,6 +87,7 @@ export function itemOut(row) {
     g: d.g || '',
     type: d.type || '',
     det: d.det || {},
+    srt: d.srt || 0,
     size: d.size == null ? null : d.size,
     cond: d.cond || '',
     tone: d.tone || '#D8CDBE',

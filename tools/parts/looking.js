@@ -131,13 +131,83 @@ function lfMatchesView(){var V=LF.view,p=V.post;var ty=lfType(p.g,p.type)||['','
  var L=V.scores.map(function(s){return {s:s,x:byId(s.id)};}).filter(function(o){return o.x&&!o.x.sold;});
  if(!L.length)return h+'<div class="card"><p class="small" style="margin:0;line-height:1.6">Nothing fits right now. We check every new piece and tell you when one does.</p></div><button class="pill" data-a="lfEdit" data-v="'+p.id+'">Change this post</button></main>';
  h+='<p class="tiny muted" style="margin:0">'+(V.n>L.length?'The closest '+L.length+' of '+V.n+' pieces':L.length+(L.length===1?' piece':' pieces'))+', closest first.</p>';
- h+=L.map(function(o,j){var x=o.x,s=o.s;var tag=!s.of?'':(s.met===s.of?'Every wish ✓':s.met+' of '+s.of+' wishes')+(s.unknown?' · '+s.unknown+' not known yet':'');
-  return '<button class="card row" style="width:100%;text-align:left;flex-wrap:nowrap;gap:12px;align-items:center;color:var(--ink)'+(s.close?';border:2px solid var(--ink)':'')+'" data-a="lfSee" data-v="'+x.id+'">'+lfThumb(x,56)+'<span style="flex:1;min-width:0"><strong style="display:block;font-size:15px">'+esc(x.name)+'</strong><span class="small" style="display:block">KSh '+fmt(x.price)+(x.size?' · '+(x.type==='shoes'?esc(lfShoe(x.size,true)):'size '+esc(x.size)):'')+'</span><span class="tiny muted" style="display:block">'+esc((SHOPS[x.shop]||{}).handle||'')+'</span>'+(tag?'<span class="tiny" style="display:inline-block;margin-top:4px;border-radius:999px;padding:2px 9px;font-weight:700;background:'+(s.close?'var(--mustard)':'var(--sand)')+'">'+tag+'</span>':'')+'</span><span style="font-weight:700">›</span></button>';}).join('');
+ h+=L.map(function(o,j){var x=o.x,s=o.s;var tag=!s.of?'':(s.met===s.of?'Every wish ✓':s.met+' of '+s.of+' wishes')+(s.unknown?' · '+s.unknown+' not known yet':'');if(s.offered)tag='The shop says: I have this'+(tag?' · '+tag:'');
+  return '<button class="card row" style="width:100%;text-align:left;flex-wrap:nowrap;gap:12px;align-items:center;color:var(--ink)'+(s.close||s.offered?';border:2px solid var(--ink)':'')+'" data-a="lfSee" data-v="'+x.id+'">'+lfThumb(x,56)+'<span style="flex:1;min-width:0"><strong style="display:block;font-size:15px">'+esc(x.name)+'</strong><span class="small" style="display:block">KSh '+fmt(x.price)+(x.size?' · '+(x.type==='shoes'?esc(lfShoe(x.size,true)):'size '+esc(x.size)):'')+'</span><span class="tiny muted" style="display:block">'+esc((SHOPS[x.shop]||{}).handle||'')+'</span>'+(tag?'<span class="tiny" style="display:inline-block;margin-top:4px;border-radius:999px;padding:2px 9px;font-weight:700;background:'+(s.close||s.offered?'var(--mustard)':'var(--sand)')+'">'+tag+'</span>':'')+'</span><span style="font-weight:700">›</span></button>';}).join('');
  return h+'</main>';}
 function lfNewForm(p){var me=prof();var mine=lfList(me.size).filter(function(z){return z!==0;});
  return p?{id:p.id,step:'det',who:p.who||'',g:p.g,type:p.type,det:lfCopy(p.det),must:(p.must||[]).slice(),sizes:(p.sizes||[]).slice(),max:p.max||0,note:p.note||'',photo:p.photo||'',near:!!p.near,more:LF_EXTRA.some(function(r){return p.det&&p.det[r[0]];})}
   :(function(){var who=LF.tab||'';var pp=LF.people.filter(function(x){return x.name===who;})[0];return {step:'type',who:who,g:pp?pp.g:(isMen()?'m':'w'),type:'',det:{},must:[],sizes:pp?(pp.sizes||[]).slice():mine,max:0,note:'',photo:'',near:false,more:false};})();}
 function lfRefresh(msg){LF.posts=null;LF.form=null;LF.view=null;lfLoad();if(msg)say(msg);else render();window.scrollTo(0,0);}
+/* ---------- sellers: the Looking for page (Pro) ---------- */
+// LF.shop = {busy, err, pro, count, posts, demand, types, scope, type, sort, left, typed, pick}
+function lfShopLoad(quiet){var Z=LF.shop=LF.shop||{};if(Z.busy)return;Z.busy=true;Z.err=false;if(!quiet)render();
+ api('/api/shop/wants?scope='+(Z.scope||'')+'&type='+encodeURIComponent(Z.type||'')+'&sort='+(Z.sort||'')).then(function(d){Z.busy=false;Z.at=Date.now();Z.pro=!!d.pro;Z.count=d.count||0;Z.posts=d.posts||[];Z.demand=d.demand||[];Z.types=d.types||[];Z.scope=d.scope||'mine';Z.left=d.left;Z.typed=d.typed;Z.total=d.total||0;render();}).catch(function(){Z.busy=false;Z.err=true;Z.at=Date.now();render();});}
+function lfShopTick(){var who=ME.user?ME.user.email:'';if(LF.swho!==who){LF.swho=who;LF.shop=null;}if(!ME.user||!MY)return;var Z=LF.shop;if(!Z||(!Z.busy&&Date.now()-(Z.at||0)>60000&&!Z.pick))setTimeout(function(){lfShopLoad(!!Z);},0);}
+function lfShopPost(p){var ty=lfType(p.g,p.type)||['','Piece',0];var wish=lfDetText(p.g,p.type,p.det,true);
+ var h='<article class="card stack" style="gap:10px"><div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:12px"><span style="flex-shrink:0;background:var(--sand);border-radius:12px;padding:6px 8px;display:block">'+lfSvg(ty[2],40)+'</span><div style="flex:1;min-width:0"><p class="serif" style="margin:0;font-weight:800;font-size:18px">'+esc(ty[1])+' <span class="tiny muted" style="font-family:inherit;font-weight:400">· '+(p.g==='m'?'Men':'Women')+'</span></p>'+(wish?'<p class="small" style="margin:2px 0 0;line-height:1.5">'+esc(wish)+'</p>':'<p class="small muted" style="margin:2px 0 0">Any style</p>')+'<p class="tiny muted" style="margin:3px 0 0">'+esc([lfSizesText(p),p.max?'up to KSh '+fmt(p.max):'any price'].filter(Boolean).join(' · '))+'</p>'+(p.note?'<p class="tiny muted" style="margin:3px 0 0;font-style:italic">“'+esc(p.note)+'”</p>':'')+'</div>'+(p.photo?'<img src="'+esc(p.photo)+'?v=m" alt="The buyer’s photo" style="width:56px;height:70px;object-fit:cover;border-radius:8px;flex-shrink:0">':'')+'</div>';
+ if(p.offered&&p.offered.length)h+='<p class="tiny" style="margin:0;font-weight:700;color:var(--green)">You sent '+p.offered.length+(p.offered.length===1?' piece':' pieces')+' ✓ The buyer has been told.</p>';
+ if(p.fits)h+='<button class="pill dark" data-a="lfZPick" data-v="'+p.id+'">I have this · '+p.fits+(p.fits===1?' of your pieces fits':' of your pieces fit')+'</button>';
+ else h+='<p class="tiny muted" style="margin:0">None of your live pieces fit this size and price yet.</p>';
+ return h+'<button class="link tiny" style="align-self:flex-start;font-weight:400" data-a="lfZReport" data-v="'+p.id+'">Report this post</button></article>';}
+function lfShopView(){lfH();var Z=LF.shop;
+ var head='<div><h1 class="h1">Looking for</h1><p class="small muted" style="margin:4px 0 0;line-height:1.6">What buyers are asking for right now.</p></div>';
+ var h='<main class="wrap stack" style="margin-top:6px;gap:14px">';
+ if(!Z||(Z.busy&&Z.pro===undefined))return h+head+'<p class="small muted" style="margin:0">Loading…</p></main>';
+ if(Z.err&&Z.pro===undefined)return h+head+'<div class="card stack" style="gap:8px"><p class="small" style="margin:0">Couldn’t load this page. Check your internet and try again.</p><button class="pill sm" style="align-self:flex-start" data-a="lfZRetry">Try again</button></div></main>';
+ if(!Z.pro){var tried=!!S.proTrialUsed;
+  return h+head+'<div class="card stack" style="gap:6px;border:2px solid var(--mustard);background:#FFF6E0">'+(Z.count?'<p class="serif" style="margin:0;font-size:22px;font-weight:800">'+Z.count+(Z.count===1?' buyer is':' buyers are')+' looking for pieces in your sizes this week</p>':'<p class="serif" style="margin:0;font-size:22px;font-weight:800">Buyers post what they’re looking for</p>')+'<p class="small" style="margin:0;line-height:1.5">With Pro you see what they want and can answer with your pieces.</p></div>'
+   +'<div class="card stack" style="gap:8px"><p class="small" style="margin:0;line-height:1.6"><strong>See what buyers want:</strong> the type, the details, their size and their top price.</p><p class="small" style="margin:0;line-height:1.6"><strong>Tap “I have this”:</strong> the buyer gets an alert with your piece.</p><p class="small" style="margin:0;line-height:1.6"><strong>Hear about new posts</strong> for what you sell, at 7am and 7pm.</p><button class="pill dark" data-a="baleGoPro">'+(tried?'Get Pro':'Try Pro free for 1 month')+'</button></div></main>';}
+ if(Z.pick)return lfShopPick();
+ h+=head;
+ if(Z.demand.length)h+='<div class="board stack" style="gap:4px"><p class="small" style="margin:0;font-weight:800">What buyers want</p>'+Z.demand.slice(0,4).map(function(d){var ty=lfType(d.g,d.type)||['','pieces'];return '<p class="small" style="margin:0;line-height:1.5">'+d.n+(d.n===1?' buyer wants ':' buyers want ')+esc((d.g==='m'?'men’s ':'')+ty[1].toLowerCase())+(d.top?' · '+d.top.n+' want '+esc(lfLabel(d.g,d.type,d.top.row,d.top.opt).toLowerCase()):'')+'</p>';}).join('')+'</div>';
+ h+='<div class="row" style="gap:4px">'+(Z.typed?chip(Z.scope==='mine','What I sell','lfZScope','mine')+chip(Z.scope==='all','All posts','lfZScope','all'):'')+chip(Z.sort!=='wanted','Newest','lfZSort','')+chip(Z.sort==='wanted','Most wanted','lfZSort','wanted')+'</div>';
+ if(!Z.typed)h+='<p class="tiny muted" style="margin:0;line-height:1.5">These are all posts. Add a style to your pieces in Stock (“+ Add style”) and Kabati will show the posts for what you sell, and which of your pieces fit.</p>';
+ if(Z.types.length>1)h+='<div class="row" style="gap:4px">'+chip(!Z.type,'All types','lfZType','')+Z.types.map(function(t){var ty=lfType(t.g,t.type)||['','Pieces'];return chip(Z.type===t.g+'.'+t.type,(t.g==='m'?'Men’s ':'')+ty[1]+' '+t.n,'lfZType',t.g+'.'+t.type);}).join('')+'</div>';
+ if(!Z.posts.length)h+='<div class="card"><p class="small" style="margin:0;line-height:1.6">'+(Z.scope==='mine'?'No posts for what you sell right now. We’ll tell you at 7am or 7pm when one comes in. You can also look at all posts.':'No posts yet. We’ll tell you when buyers start posting.')+'</p></div>';
+ h+=Z.posts.map(function(p){return lfShopPost(p);}).join('');
+ if(Z.total>Z.posts.length)h+='<p class="tiny muted" style="margin:0;text-align:center">Showing '+Z.posts.length+' of '+Z.total+' posts. Pick a type to see more.</p>';
+ return h+'</main>';}
+function lfShopPick(){var Z=LF.shop,K=Z.pick,p=K.post;var ty=lfType(p.g,p.type)||['','Piece',0];var wish=lfDetText(p.g,p.type,p.det,true);
+ var h='<main class="wrap stack" style="margin-top:6px;gap:12px"><button class="link small" style="align-self:flex-start;padding:0" data-a="lfZBack">‹ Looking for</button><div><h1 class="h1">I have this</h1><p class="small" style="margin:4px 0 0;line-height:1.5">'+esc(ty[1])+(wish?' · '+esc(wish):'')+'</p><p class="tiny muted" style="margin:3px 0 0">'+esc([lfSizesText(p),p.max?'up to KSh '+fmt(p.max):'any price'].filter(Boolean).join(' · '))+'</p></div>';
+ if(K.busy)return h+'<p class="small muted" style="margin:0">Finding your pieces…</p></main>';
+ if(K.err)return h+'<div class="card"><p class="small" style="margin:0">Couldn’t load your pieces. Go back and try again.</p></div></main>';
+ if(!K.pieces.length)return h+'<div class="card"><p class="small" style="margin:0;line-height:1.6">None of your live pieces fit this post’s size and price now.</p></div></main>';
+ h+='<p class="tiny muted" style="margin:0;line-height:1.5">Pick the piece to send. The buyer gets an alert with it. They don’t see your number, and you don’t see theirs. Up to 2 pieces for one post'+(Z.left!=null?', and '+Z.left+' more today':'')+'.</p>';
+ h+=K.pieces.map(function(x){var sent=K.offered.indexOf(x.id)>-1;var tag=!x.of?'':(x.met===x.of?'Every wish ✓':x.met+' of '+x.of+' wishes')+(x.unknown?' · '+x.unknown+' not said yet':'');
+  return '<div class="card row" style="flex-wrap:nowrap;gap:12px;align-items:center"><span style="display:block;width:56px;height:70px;border-radius:8px;overflow:hidden;background:#D8CDBE;flex-shrink:0">'+(x.img?'<img src="'+esc(x.img)+'?v=m" alt="" style="width:100%;height:100%;object-fit:cover">':'')+'</span><span style="flex:1;min-width:0"><strong style="display:block;font-size:15px">'+esc(x.name)+'</strong><span class="small" style="display:block">KSh '+fmt(x.price)+(x.size?' · '+(p.type==='shoes'?esc(lfShoe(x.size,true)):'size '+esc(x.size)):'')+'</span>'+(tag?'<span class="tiny" style="display:inline-block;margin-top:4px;border-radius:999px;padding:2px 9px;font-weight:700;background:var(--sand)">'+tag+'</span>':'')+'</span>'+(sent?'<span class="tiny" style="font-weight:700;color:var(--green);flex-shrink:0">Sent ✓</span>':'<button class="pill sm dark" style="flex-shrink:0" data-a="lfZHave" data-v="'+x.id+'">Send</button>')+'</div>';}).join('');
+ return h+'</main>';}
+/* ---------- sellers: Sort my stock (Pro) ---------- */
+// Stock shows how many live pieces have a style; Pro shops go through the rest 10 at a time, one question a screen.
+// LF.sort = {ids, i, cur:{g,type,det,typed,grid}, qi, hist, doneN, fin, demand}
+function lfQList(){return S.stock.filter(function(k){return k.rid&&k.status!=='sold'&&k.cat!=='home'&&k.cat!=='pillow';});}
+function lfStockFilter(L){if(!REAL||!LF.sf)return L;return L.filter(function(k){return k.status!=='sold'&&k.cat!=='home'&&k.cat!=='pillow'&&(LF.sf==='yes'?!!k.srt:!k.srt);});}
+function lfStockCard(){if(!REAL)return '';lfH();var all=lfQList();if(!all.length)return '';var done=all.filter(function(k){return !!k.srt;}).length,left=all.length-done,n=Math.min(10,left);
+ var h='<section class="card stack" style="gap:8px"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><p class="h2" style="margin:0">Help buyers find your pieces</p>'+(left?'':'<span class="tiny" style="font-weight:800;color:var(--green);white-space:nowrap">All sorted ✓</span>')+'</div><p class="small" style="margin:0">'+done+' of '+all.length+' sorted</p><div style="height:8px;border-radius:99px;background:var(--sand);overflow:hidden"><div style="height:100%;width:'+Math.round(done/all.length*100)+'%;background:var(--green)"></div></div>';
+ if(left)h+=isPro()?'<button class="pill dark" data-a="lfQStart">Sort '+n+(n===1?' piece':' pieces')+'</button><p class="tiny muted" style="margin:0">Tap the drawings, no typing. Buyers looking for these details see your pieces first.</p>':'<button class="pill" data-a="baleGoPro">🔒 Sort my stock · Pro</button><p class="tiny muted" style="margin:0">With Pro, go through your pieces 10 at a time. You can still tap “+ Add style” on any piece.</p>';
+ return h+'<div class="row" style="gap:4px">'+chip(!LF.sf,'All','lfQF','')+chip(LF.sf==='no','No style yet','lfQF','no')+chip(LF.sf==='yes','Sorted','lfQF','yes')+'</div></section>';}
+function lfQPiece(){var Q=LF.sort;return Q&&S.stock.filter(function(k){return k.sid===Q.ids[Q.i];})[0];}
+// The questions for the piece on screen: its type first if it has none, then each row of drawings, then the extras.
+function lfQs(c){var L=[];if(!c.typed)L.push({k:'type'});if(c.type){lfRows(c.g,c.type).forEach(function(r){L.push({k:r[0],label:r[1],opts:r[2]});});LF_EXTRA.forEach(function(r){L.push({k:r[0],label:r[1],extra:true});});}return L;}
+function lfQOpen(){var Q=LF.sort,k=lfQPiece();if(!k){Q.fin=true;return;}var g=k.g||(typeof k.size==='string'?'m':'w');var guess=k.type||(lfType(g,kind(k))?kind(k):'');
+ Q.cur={g:g,type:k.type||'',guess:guess,det:lfCopy(k.det),typed:!!k.type,grid:false};Q.qi=0;Q.hist=[];}
+function lfSortView(){lfH();var Q=LF.sort;var h='<main class="wrap stack" style="margin-top:6px;gap:14px">';
+ if(Q.fin){var all=lfQList(),done=all.filter(function(k){return !!k.srt;}).length,left=all.length-done;
+  h+='<div style="text-align:center;padding:14px 0 0"><div style="width:96px;height:96px;border-radius:50%;border:8px solid var(--green);margin:0 auto;display:flex;align-items:center;justify-content:center"><span class="serif" style="font-size:34px;font-weight:800">'+Q.doneN+'</span></div><h1 class="h1" style="margin-top:12px">'+(Q.doneN?Q.doneN+(Q.doneN===1?' piece sorted!':' pieces sorted!'):'Nothing sorted this time')+'</h1><p class="small muted" style="margin:6px 0 0">'+done+' of '+all.length+' of your pieces are sorted'+(left?'':'. All sorted ✓')+'</p></div>';
+  if(Q.demand)h+='<div class="board"><p class="small" style="margin:0;line-height:1.5">'+Q.demand+(Q.demand===1?' buyer’s post fits':' buyers’ posts fit')+' what you sell right now.</p><button class="link small" style="color:#fff;padding:6px 0 0" data-a="lfQSee">See what they want ›</button></div>';
+  return h+(left?'<button class="pill dark" style="min-height:54px;font-size:16px" data-a="lfQStart">Sort '+Math.min(10,left)+' more</button>':'')+'<button class="pill" data-a="lfQEnd">Done for now</button></main>';}
+ var k=lfQPiece(),c=Q.cur,qs=lfQs(c),q=qs[Q.qi];if(!k||!q)return h+'</main>';
+ h+='<div class="row" style="flex-wrap:nowrap;justify-content:space-between;align-items:center"><p class="tiny" style="margin:0;font-weight:700;color:var(--rust)">Piece '+(Q.i+1)+' of '+Q.ids.length+'</p><button class="link tiny" data-a="lfQEnd">Done for now</button></div><div style="height:6px;border-radius:99px;background:var(--sand);overflow:hidden;margin-top:-8px"><div style="height:100%;width:'+Math.round((Q.i+(qs.length>1?Q.qi/qs.length:0))/Q.ids.length*100)+'%;background:var(--ink)"></div></div>';
+ h+='<div class="card row" style="flex-wrap:nowrap;gap:12px;align-items:center;position:sticky;top:6px;z-index:2">'+sthumb(k,56)+'<div style="flex:1;min-width:0"><p style="margin:0;font-weight:700;font-size:15px">'+esc(k.name)+'</p><p class="small muted" style="margin:0">KSh '+fmt(k.price)+(k.size?' · '+(k.type==='shoes'||c.type==='shoes'?esc(lfShoe(k.size,true)):'size '+esc(szTxt(k.size))):'')+(c.type&&lfType(c.g,c.type)?' · '+esc(lfType(c.g,c.type)[1]):'')+'</p></div></div>';
+ if(q.k==='type'){
+  if(c.guess==='trousers'&&!c.grid)h+='<h1 class="h1">Trousers or jeans?</h1><div class="lfg" style="grid-template-columns:repeat(2,minmax(0,1fr))">'+['trousers','jeans'].map(function(t){var ty=lfType(c.g,t);return lfTile(false,ty[1],ty[2],'lfQA',t);}).join('')+'</div><button class="link small" style="align-self:flex-start" data-a="lfQElse">Something else</button>';
+  else h+='<h1 class="h1">What is it?</h1><div class="row" style="gap:6px">'+chip(c.g==='w','Women','lfQG','w')+chip(c.g==='m','Men','lfQG','m')+'</div><div class="lfg">'+lfTypes(c.g).map(function(t){return lfTile(c.guess===t[0],t[1],t[2],'lfQA',t[0]);}).join('')+'</div>';
+ }else if(q.extra){var one={};one[q.k]=c.det[q.k];
+  h+='<h1 class="h1">'+esc(q.label)+'</h1>';
+  if(q.k==='pattern')h+='<div class="row" style="gap:10px">'+LFD.pattern.map(function(p){var on=lfHas(c.det,'pattern',p[0]);return '<button class="lfsw'+(on?' on':'')+'" style="width:72px" aria-pressed="'+on+'" data-a="lfQA" data-v="'+p[0]+'"><svg width="60" height="60" viewBox="0 0 76 76" aria-hidden="true">'+p[2]+'</svg><span>'+esc(p[1])+'</span></button>';}).join('')+'</div>';
+  else if(q.k==='colour')h+='<p class="small muted" style="margin:-8px 0 0">Up to 3. Then tap Next.</p><div class="row" style="gap:8px">'+LFD.colour.map(function(x){var on=lfHas(c.det,'colour',x[0]);return '<button class="lfsw'+(on?' on':'')+'" aria-pressed="'+on+'" data-a="lfQCol" data-v="'+x[0]+'"><span class="dot" style="background:'+x[2]+'"></span><span>'+esc(x[1])+(on?' ✓':'')+'</span></button>';}).join('')+'</div><button class="pill dark" data-a="lfQNext">'+(Q.qi===qs.length-1?'Save this piece':'Next')+'</button>';
+  else h+='<div class="row" style="gap:6px">'+LFD[q.k].filter(function(f){return f[0]!=='not_sure';}).map(function(f){return chip(lfHas(c.det,q.k,f[0]),f[1],'lfQA',f[0]);}).join('')+'</div>';
+ }else h+='<h1 class="h1">'+esc(q.label)+'</h1><div class="lfg">'+q.opts.map(function(o){return lfTile(lfHas(c.det,q.k,o[0]),o[1],o[2],'lfQA',o[0],o[3]);}).join('')+'</div>';
+ return h+'<div class="row" style="gap:8px;flex-wrap:nowrap;margin-top:6px"><button class="pill sm" style="flex:1'+(Q.hist.length?'':';opacity:.4')+'" data-a="lfQUndo">↩ Undo</button>'+(q.k==='type'?'':'<button class="pill sm" style="flex:1" data-a="lfQNot">Not sure</button>')+'<button class="pill sm" style="flex:1" data-a="lfQSkip">Skip piece</button></div></main>';}
 // The buttons' actions. In app-more.js with the screens; set up once, the first time one of the screens is drawn.
 function lfHandlers(){
  var st=document.createElement('style');st.textContent='.lfg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.lft{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border:1.5px solid var(--line);border-radius:14px;background:#fff;color:var(--ink);font-size:13px;font-weight:500;line-height:1.25;text-align:center;min-height:44px}.lft.on{border:2px solid var(--ink);background:#F1EADF;font-weight:700;padding:7.5px 3.5px}.lfsw{display:flex;flex-direction:column;align-items:center;gap:3px;border:none;background:none;padding:2px;color:var(--ink);font-size:11px;width:60px;text-align:center;line-height:1.2}.lfsw svg{border-radius:12px;border:1.5px solid var(--line)}.lfsw.on{font-weight:700}.lfsw.on svg{border:2.5px solid var(--ink)}.lfsw .dot{width:30px;height:30px;border-radius:50%;border:1.5px solid #B8AC9C;display:block}.lfsw.on .dot{box-shadow:0 0 0 2px #fff,0 0 0 4.5px var(--ink)}.lfpick{display:flex;width:100%;align-items:center;gap:10px;margin-top:8px;text-align:left;border:1.5px solid var(--ink);background:#fff;border-radius:14px;padding:8px 12px;color:var(--ink)}';document.head.appendChild(st);
@@ -155,7 +225,7 @@ function lfHandlers(){
  A.lfSDone=function(){var T=LF.st;if(!T||!T.type)return;try{localStorage.setItem('kb_lfg',T.g);}catch(e){}
   if(T.mode==='add'){var k=cur();if(k){var shoeWas=k.type==='shoes';k.g=T.g;k.type=T.type;k.det=T.det;k.cat=lfCat(T.type);k.sub='';if(lfNoSize(k)||shoeWas!==(T.type==='shoes'))k.size=lfNoSize(k)?null:0;}LF.st=null;S.sheet=null;render();return;}
   var s=S.stock.filter(function(x){return x.sid===T.sid;})[0];if(!s){S.sheet=null;render();return;}
-  api('/api/items/'+s.id,{method:'PATCH',body:{style:{g:T.g,type:T.type,det:T.det,sorted:true}}}).then(function(d){s.g=d.item.g;s.type=d.item.type;s.det=d.item.det;s.cat=d.item.cat;LF.st=null;S.sheet=null;render();say('Style saved. Buyers looking for this will see it first.');}).catch(function(e){say(e.message);});};
+  api('/api/items/'+s.id,{method:'PATCH',body:{style:{g:T.g,type:T.type,det:T.det,sorted:true}}}).then(function(d){s.g=d.item.g;s.type=d.item.type;s.det=d.item.det;s.cat=d.item.cat;s.srt=d.item.srt||Date.now();LF.st=null;S.sheet=null;render();say('Style saved. Buyers looking for this will see it first.');}).catch(function(e){say(e.message);});};
  var ac=A.addCat;A.addCat=function(v){ac(v);var k=cur();if(k&&v==='home'){k.type='';k.g='';k.det={};}render();};
  var as=A.addSame;A.addSame=function(){var F=S.addF,p=F.list[F.i-1],k=F.list[F.i];as();if(p&&k){k.g=p.g;k.type=p.type;k.det=lfCopy(p.det);render();}};
  // buyers
@@ -196,6 +266,38 @@ function lfHandlers(){
  A.lfFound=function(v){api('/api/wants/'+v,{method:'PATCH',body:{found:true}}).then(function(){lfRefresh('Glad you found it. That post is closed.');}).catch(function(e){say(e.message);});};
  A.lfRenew=function(v){api('/api/wants/'+v,{method:'PATCH',body:{renew:true}}).then(function(){lfRefresh('Kept for another 30 days.');}).catch(function(e){say(e.message);});};
  A.lfDel=function(v){if(LF.delAsk!==v){LF.delAsk=v;say('Tap Remove again to delete this post.');return;}LF.delAsk=null;api('/api/wants/'+v,{method:'DELETE'}).then(function(){lfRefresh('Post removed.');}).catch(function(e){say(e.message);});};
+ // Sort my stock
+ var qStep=function(){var Q=LF.sort,c=Q.cur;Q.qi++;if(Q.qi<lfQs(c).length){render();window.scrollTo(0,0);return;}
+  var k=lfQPiece();if(!k||Q.busy)return;Q.busy=true;
+  api('/api/items/'+k.id,{method:'PATCH',body:{style:{g:c.g,type:c.type,det:c.det,sorted:true}}}).then(function(d){Q.busy=false;k.g=d.item.g;k.type=d.item.type;k.det=d.item.det;k.cat=d.item.cat;k.srt=d.item.srt||Date.now();Q.doneN++;qNext();}).catch(function(e){Q.busy=false;Q.qi--;render();say(e.message);});};
+ var qNext=function(){var Q=LF.sort;Q.i++;if(Q.i>=Q.ids.length){Q.fin=true;render();window.scrollTo(0,0);if(isPro())api('/api/shop/wants').then(function(d){if(LF.sort&&d.posts&&d.scope==='mine'){LF.sort.demand=d.posts.length;render();}}).catch(function(){});return;}lfQOpen();render();window.scrollTo(0,0);};
+ var qSave=function(){var Q=LF.sort;Q.hist.push(JSON.stringify({c:Q.cur,qi:Q.qi}));};
+ A.lfQF=function(v){LF.sf=v;render();};
+ A.lfQStart=function(){if(!isPro()){A.baleGoPro();return;}var ids=lfQList().filter(function(k){return !k.srt;}).slice(0,10).map(function(k){return k.sid;});if(!ids.length)return;LF.sort={ids:ids,i:0,doneN:0,fin:false};lfQOpen();render();window.scrollTo(0,0);};
+ A.lfQEnd=function(){LF.sort=null;render();window.scrollTo(0,0);};
+ A.lfQSee=function(){LF.sort=null;S.sTab='looking';render();window.scrollTo(0,0);};
+ A.lfQG=function(v){var c=LF.sort.cur;c.g=v;if(!lfType(v,c.guess))c.guess='';render();};
+ A.lfQElse=function(){LF.sort.cur.grid=true;render();};
+ A.lfQA=function(v){var Q=LF.sort,c=Q.cur,q=lfQs(c)[Q.qi];if(!q||Q.busy)return;qSave();
+  if(q.k==='type'){if(!lfType(c.g,v)){Q.hist.pop();return;}c.type=v;c.typed=true;var keep={};LF_EXTRA.forEach(function(r){if(c.det[r[0]])keep[r[0]]=c.det[r[0]];});c.det=keep;Q.qi=-1;}
+  else c.det[q.k]=v;
+  qStep();};
+ A.lfQCol=function(v){lfTog(LF.sort.cur.det,'colour',v,false);render();};
+ A.lfQNext=function(){if(LF.sort.busy)return;qSave();qStep();};
+ A.lfQNot=function(){var Q=LF.sort,q=lfQs(Q.cur)[Q.qi];if(!q||Q.busy)return;qSave();delete Q.cur.det[q.k];qStep();};
+ A.lfQSkip=function(){if(LF.sort.busy)return;qNext();};
+ A.lfQUndo=function(){var Q=LF.sort;if(!Q.hist.length||Q.busy)return;var z=JSON.parse(Q.hist.pop());Q.cur=z.c;Q.qi=z.qi;render();};
+ // sellers' Looking for page
+ A.lfZRetry=function(){LF.shop=null;render();};
+ A.lfZScope=function(v){LF.shop.scope=v;LF.shop.type='';lfShopLoad(true);};
+ A.lfZSort=function(v){LF.shop.sort=v;lfShopLoad(true);};
+ A.lfZType=function(v){LF.shop.type=v;lfShopLoad(true);};
+ A.lfZBack=function(){LF.shop.pick=null;lfShopLoad(true);render();window.scrollTo(0,0);};
+ A.lfZPick=function(v){var Z=LF.shop;var p=Z.posts.filter(function(x){return x.id===Number(v);})[0];if(!p)return;Z.pick={post:p,busy:true,pieces:[],offered:[]};render();window.scrollTo(0,0);
+  api('/api/shop/wants/'+p.id+'/pieces').then(function(d){Z.pick={post:p,pieces:d.pieces||[],offered:d.offered||[]};render();}).catch(function(e){Z.pick={post:p,err:true,pieces:[],offered:[]};render();say(e.message);});};
+ A.lfZHave=function(v){var Z=LF.shop,K=Z.pick;if(!K||K.sending)return;K.sending=true;
+  api('/api/shop/wants/'+K.post.id+'/have',{method:'POST',body:{item:Number(v)}}).then(function(){K.sending=false;K.offered.push(Number(v));if(Z.left)Z.left--;render();say('Sent. The buyer has been told about your piece.');}).catch(function(e){K.sending=false;say(e.message);});};
+ A.lfZReport=function(v){if(LF.repAsk!==v){LF.repAsk=v;say('Tap “Report this post” again to send it to Kabati.');return;}LF.repAsk=null;api('/api/shop/wants/'+v+'/report',{method:'POST',body:{why:'Reported from the shop’s Looking for page'}}).then(function(){say('Reported. Kabati will look at it.');}).catch(function(e){say(e.message);});};
  // typing in the post form (kept without redrawing the screen)
  document.addEventListener('input',function(e){var el=e.target,k=el&&el.getAttribute&&el.getAttribute('data-lf');if(el&&el.getAttribute&&el.getAttribute('data-lfp')&&LF.addP){LF.addP.name=el.value;return;}if(!k||!LF.form)return;if(k==='max'){var n=Math.round(Number(String(el.value).replace(/[^\d]/g,'')))||0;LF.form.max=Math.min(1000000,n);}else LF.form[k]=el.value;});
  document.addEventListener('change',function(e){var el=e.target;if(!el||!el.getAttribute||!el.getAttribute('data-lff')||!LF.form)return;var f=el.files&&el.files[0];el.value='';if(!f)return;var F=LF.form;F.upBusy=true;render();var src=URL.createObjectURL(f);
@@ -204,10 +306,12 @@ function lfHandlers(){
 function lfH(){if(LFD&&!LF.h){LF.h=1;lfHandlers();}}
 function installLooking(){if(!REAL)return;
  NTYPE.want='Looking For alerts';
+ NTYPE.lfshop='Looking For posts for your shop';
  A.lfGo=function(){S.mode='buyer';S.sheet=null;go('looking');window.scrollTo(0,0);};
  TABIC.looking='<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 L21 21M10.5 7.8v5.4M7.8 10.5h5.4"/>';
  // An alert's link (/?looking=<post>) opens that post's pieces.
- try{var q=new URLSearchParams(location.search);var lk=q.get('looking');if(lk){S.mode='buyer';S.screen='looking';S.sheet=null;LF.openId=Number(lk)||0;q.delete('looking');var qs=q.toString();history.replaceState(null,'',location.pathname+(qs?'?'+qs:''));}}catch(e){}
+ try{var q=new URLSearchParams(location.search);var lk=q.get('looking');if(q.get('seller')==='looking'){S.mode='seller';S.sTab='looking';S.sheet=null;q.delete('seller');var qz=q.toString();history.replaceState(null,'',location.pathname+(qz?'?'+qz:''));}
+  if(lk){S.mode='buyer';S.screen='looking';S.sheet=null;LF.openId=Number(lk)||0;q.delete('looking');var qs=q.toString();history.replaceState(null,'',location.pathname+(qs?'?'+qs:''));}}catch(e){}
 }
 // Called when the Looking for screen is drawn: load the posts once, then open the post an alert pointed at.
 function lfTick(){var who=ME.user?ME.user.email:'';if(LF.who!==who){LF.who=who;LF.posts=null;LF.form=null;LF.view=null;LF.err=false;}if(S.screen!=='looking'||!ME.user)return;lfH();if(LF.posts===null&&!LF.busy&&!LF.err)setTimeout(function(){lfLoad();},0);

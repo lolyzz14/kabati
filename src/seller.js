@@ -22,14 +22,16 @@ export function weeklyText(w) {
     w.confirm && pl(w.confirm, 'order to confirm', 'orders to confirm'),
   ].filter(Boolean);
   if (!did.length && !wait.length) return '';
-  return 'Your week on Kabati: ' + (did.length ? did.join(', ') + '.' : 'a quiet week.') + (wait.length ? ' Waiting: ' + wait.join(', ') + '.' : '');
+  // 16C: pieces with no style yet (Stock → Sort my stock, or “+ Add style”).
+  const sort = w.unsorted ? ' ' + pl(w.unsorted, 'live piece has', 'live pieces have') + ' no style yet: add one in Stock so buyers looking for it find you.' : '';
+  return 'Your week on Kabati: ' + (did.length ? did.join(', ') + '.' : 'a quiet week.') + (wait.length ? ' Waiting: ' + wait.join(', ') + '.' : '') + sort;
 }
 
 // Numbers for every shop with an owner, in 5 grouped queries (not per shop).
 export async function weeklyNumbers(env, now = Date.now()) {
   const since = now - 7 * DAY;
   const all = (sql, ...b) => env.DB.prepare(sql).bind(...b).all().then(r => r.results);
-  const [shops, added, sold, money, send, confirm] = await Promise.all([
+  const [shops, added, sold, money, send, confirm, unsorted] = await Promise.all([
     all('SELECT s.id, s.owner_id FROM shops s JOIN users u ON u.id = s.owner_id'),
     all("SELECT shop_id, COUNT(*) AS n FROM items WHERE created_at > ? AND status != 'removed' GROUP BY shop_id", since),
     all("SELECT shop_id, COUNT(*) AS n FROM items WHERE status = 'sold' AND json_extract(data, '$.soldAt') > ? GROUP BY shop_id", since),
@@ -38,10 +40,11 @@ export async function weeklyNumbers(env, now = Date.now()) {
          FROM orders WHERE created_at > ? GROUP BY shop_id`, since),
     all("SELECT shop_id, COUNT(*) AS n FROM orders WHERE status IN ('paid', 'packing') GROUP BY shop_id"),
     all("SELECT shop_id, COUNT(*) AS n FROM reqs WHERE status = 'waiting' AND mpesa IS NOT NULL AND mpesa != '' GROUP BY shop_id"),
+    all("SELECT shop_id, COUNT(*) AS n FROM items WHERE status = 'live' AND COALESCE(json_extract(data, '$.cat'), '') != 'home' AND json_extract(data, '$.srt') IS NULL GROUP BY shop_id"),
   ]);
   const map = rows => Object.fromEntries(rows.map(r => [r.shop_id, Number(r.n) || 0]));
-  const A = map(added), S = map(sold), M = map(money), W = map(send), C = map(confirm);
-  return shops.map(s => ({ shop: s.id, owner: s.owner_id, added: A[s.id] || 0, sold: S[s.id] || 0, money: M[s.id] || 0, send: W[s.id] || 0, confirm: C[s.id] || 0 }));
+  const A = map(added), S = map(sold), M = map(money), W = map(send), C = map(confirm), U = map(unsorted);
+  return shops.map(s => ({ shop: s.id, owner: s.owner_id, added: A[s.id] || 0, sold: S[s.id] || 0, money: M[s.id] || 0, send: W[s.id] || 0, confirm: C[s.id] || 0, unsorted: U[s.id] || 0 }));
 }
 
 export async function sellerWeekly(env, now = Date.now()) {

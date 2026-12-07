@@ -558,7 +558,7 @@ rep("if(/jean|trouser|chino|pant/.test(n))return 'trousers';", "if(REAL&&/jean/.
 rep("['trousers','Trousers & jeans'],", "['trousers',REAL?'Trousers':'Trousers & jeans'],['jeans','Jeans'],['jumpsuit','Jumpsuits & playsuits'],['twopiece','Two-pieces'],['suit','Suits'],")
 rep("['jacket','Jackets & coats'],", "['jacket','Jackets & coats'],['active','Activewear'],['swim','Swimwear'],['shoes','Shoes'],['local','Local wear'],['sleep','Sleepwear'],['hat','Hats'],['bag','Bags'],['belt','Belts & scarves'],")
 rep("g:typeof it.size==='string'?'m':'w',cond:it.cond", "g:it.g||(typeof it.size==='string'?'m':'w'),type:it.type||'',det:it.det||{},sizeLabel:it.type==='shoes'&&it.size?lfShoe(it.size,true):undefined,cond:it.cond")
-rep("function realStock(it){return {sid:'r'+it.rid,", "function realStock(it){return {g:it.g||'',type:it.type||'',det:it.det||{},sid:'r'+it.rid,")
+rep("function realStock(it){return {sid:'r'+it.rid,", "function realStock(it){return {g:it.g||'',type:it.type||'',det:it.det||{},srt:it.srt||0,sid:'r'+it.rid,")
 # The add-a-piece form: Women / Men / Home, the type from the drawings, then its details (optional).
 rep("""  h+='<div><span class="lbl">What is it?</span><div class="row" style="gap:4px">'+SCATS.map(function(c){return chip(k.cat===c[0],c[1],'addCat',c[0]);}).join('')+'</div></div>';
   if(SSUBS[k.cat])h+='<div class="row" style="gap:4px">'+SSUBS[k.cat].map(function(c){return chip(k.sub===c[0],c[1],'addSub',c[0]);}).join('')+'</div>';
@@ -579,6 +579,13 @@ rep("""posted.map(function(k){return '<div class="card row" style="flex-wrap:now
 rep("if(S.screen==='alerts')h+=alertsView();", "if(S.screen==='alerts')h+=alertsView();\n if(REAL&&S.screen==='looking'){lfTick();h+=lookingView();}")
 rep("['saved','Saved',Object.keys(S.reactions).length?String(Object.keys(S.reactions).length):''],", "['saved','Saved',Object.keys(S.reactions).length?String(Object.keys(S.reactions).length):''],...(REAL?[['looking','Looking for']]:[]),")
 rep("installVideo();installIgPost();", "installVideo();installIgPost();installLooking();")
+# Sellers: the Looking for tab (Pro; free shops see what it is and a live count).
+rep("['issues','Complaints',", "...(REAL?[['looking','Looking for']]:[]),['issues','Complaints',")
+# Sort my stock: the card above Posted, its All / No style yet / Sorted chips, and the sorting screen.
+rep(" if(S.addF)return addFlow();\n var ready=S.stock.filter(", " if(S.addF)return addFlow();\n if(REAL&&LF.sort)return lfSortView();\n var ready=S.stock.filter(")
+rep(""" if(posted.length)h+='<section class="stack" style="gap:8px"><h2 class="h2">Posted</h2>'+posted.map(""", """ h+=lfStockCard();posted=lfStockFilter(posted);
+ if(posted.length)h+='<section class="stack" style="gap:8px"><h2 class="h2">Posted</h2>'+posted.map(""")
+rep("if(S.sTab==='sold')h+=sellerSold();", "if(S.sTab==='sold')h+=sellerSold();\n if(REAL&&S.sTab==='looking'){lfShopTick();h+=lfShopView();}")
 assert s.count('ERRORSJS_HERE')==1
 s=s.replace('ERRORSJS_HERE', open('tools/parts/errors.js').read()+'\n'+open('tools/parts/pilot.js').read()+'\n'+open('tools/parts/seller.js').read()+'\n'+open('tools/parts/feedpages.js').read()+'\n'+open('tools/parts/firstopen.js').read()+'\n'+open('tools/parts/video.js').read()+'\n'+open('tools/parts/igpost.js').read()+'\n'+open('tools/parts/looking.js').read().replace('LFDATA_HERE', open('tools/data/styles.json').read()))
 pl=open('./src/places.js').read().replace('export const ','var ')

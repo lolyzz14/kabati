@@ -65,9 +65,9 @@ const LATER = ['sellerOrders', 'addFlow', 'sellerHome', 'sellerStock', 'adminChe
   'balesFree', 'baleButtons', 'baleAddPicker', 'plaStep',
   // Stage 8a: Looking For
   'lookingView', 'lfFormView', 'lfMatchesView', 'lfPostCard', 'lfStyleSheet', 'lfDetBody', 'lfAddBlock', 'lfHandlers', 'lfSizeRow', 'lfStockLink',
-  'lfName', 'lfDetText', 'lfTile', 'lfRowHead', 'lfTog', 'lfLoad', 'lfThumb', 'lfPostLine', 'lfSizesText', 'lfNewForm', 'lfRefresh', 'lfSizeList', 'lfSvg', 'lfCat', 'lfList', 'lfHas', 'lfOpts', 'lfLabel', 'lfTypes', 'lfType', 'lfRows', 'lfLastG', 'lfCopy', 'lfG'];
+  'lfName', 'lfDetText', 'lfTile', 'lfRowHead', 'lfTog', 'lfLoad', 'lfThumb', 'lfPostLine', 'lfSizesText', 'lfNewForm', 'lfRefresh', 'lfSizeList', 'lfSvg', 'lfCat', 'lfList', 'lfHas', 'lfOpts', 'lfLabel', 'lfTypes', 'lfType', 'lfRows', 'lfLastG', 'lfCopy', 'lfG', 'lfShopView', 'lfShopPick', 'lfShopPost', 'lfSortView', 'lfStockCard', 'lfQs', 'lfQOpen', 'lfQPiece'];
 const BIG = new Set(['sellerView', 'sellerHome', 'sellerStock', 'sellerOrders', 'sellerSales', 'sellerSold', 'sellerLaunch', 'addFlow', 'batchView',
-  'adminChecks', 'adminErrors', 'adminPilot', 'balesSheet', 'postSheet', 'baleFormSheet', 'pilotGateView', 'planReceipt', 'lookingView']);
+  'adminChecks', 'adminErrors', 'adminPilot', 'balesSheet', 'postSheet', 'baleFormSheet', 'pilotGateView', 'planReceipt', 'lookingView', 'lfShopView']);
 let more = '';
 for (const n of LATER) {
   // A moved function must only ever be called, never reassigned or passed around.

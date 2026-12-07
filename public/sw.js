@@ -1,6 +1,6 @@
 // Kabati service worker: lets the app open quickly and work on a weak connection.
 // The app page is fetched fresh when online and kept as a fallback for offline.
-const CACHE = 'kabati-07-Dec-0857';
+const CACHE = 'kabati-07-Dec-0922';
 // Photos have their own cache that survives new versions of the app (Stage 7a), trimmed to the newest 400.
 const PHOTOS = 'kabati-photos-1';
 const SHELL = ['/', '/manifest.webmanifest', '/icons/apple-touch-icon.png', '/icons/icon-192.png', '/icons/icon-512.png'];

@@ -163,6 +163,7 @@ export async function wantSweep(env, now = Date.now()) {
   }
   // Old "told" records for posts that are gone.
   await env.DB.prepare('DELETE FROM want_told WHERE want_id NOT IN (SELECT id FROM wants)').run();
+  await env.DB.prepare("DELETE FROM want_offers WHERE want_id NOT IN (SELECT id FROM wants WHERE status = 'open')").run();
   return rows.length;
 }
 
@@ -242,10 +243,13 @@ export async function lookingRoutes(request, env, url, { currentUser, json, mySh
   if (one[2] && m === 'GET') {
     const post = postOut(row);
     const M = post.ended ? { all: [], list: [] } : await matchesFor(env, post, { limit: 60, notShop });
+    // Pieces a shop sent with “I have this” come first.
+    const offered = new Set((await env.DB.prepare('SELECT item_id FROM want_offers WHERE want_id = ?').bind(row.id).all()).results.map(o => o.item_id));
+    M.list.sort((a, b) => (offered.has(b.r.rid) ? 1 : 0) - (offered.has(a.r.rid) ? 1 : 0));
     return json({
       post, n: M.all.length,
       items: M.list.map(x => ({ ...itemOut(x.r), wants: 0 })),
-      scores: M.list.map(x => ({ id: ID_BASE + x.r.rid, met: x.s.met, of: x.s.of, unknown: x.s.unknown, close: veryClose(post, x.s) })),
+      scores: M.list.map(x => ({ id: ID_BASE + x.r.rid, met: x.s.met, of: x.s.of, unknown: x.s.unknown, close: veryClose(post, x.s), offered: offered.has(x.r.rid) })),
       shops: await shopsOut(env, [...new Set(M.list.map(x => x.r.shop_id))], 'id'),
     });
   }
@@ -272,8 +276,174 @@ export async function lookingRoutes(request, env, url, { currentUser, json, mySh
     await env.DB.batch([
       env.DB.prepare('DELETE FROM wants WHERE id = ?').bind(row.id),
       env.DB.prepare('DELETE FROM want_told WHERE want_id = ?').bind(row.id),
+      env.DB.prepare('DELETE FROM want_offers WHERE want_id = ?').bind(row.id),
     ]);
     return json({ ok: true });
   }
   return null;
+}
+
+// ================= Stage 8a-4: Looking For for sellers (Pro) =================
+// Pro shops see open posts in the types and sizes they sell (never who posted them), with a demand summary,
+// and can answer a post with one of their live pieces ("I have this"): the buyer gets an alert, nothing else.
+// Free shops see how many buyers are looking in their sizes this week (24B).
+const OFFERS_A_DAY = 10;   // "I have this" per shop per day
+const OFFERS_A_POST = 2;   // pieces one shop can offer on one post
+
+// What a shop sells: Women/Men + type → the sizes it has had, from its typed pieces; plus every size it has used.
+async function shopSells(env, shopId) {
+  const rows = (await env.DB.prepare("SELECT DISTINCT json_extract(data, '$.g') AS g, json_extract(data, '$.type') AS type, json_extract(data, '$.size') AS size FROM items WHERE shop_id = ? LIMIT 2000").bind(shopId).all()).results;
+  const types = {}, sizes = new Set();
+  for (const r of rows) {
+    if (r.size != null) sizes.add(String(r.size));
+    if (!r.g || !r.type) continue;
+    const k = r.g + '.' + r.type;
+    (types[k] = types[k] || new Set());
+    if (r.size != null) types[k].add(String(r.size));
+  }
+  return { types, sizes, any: Object.keys(types).length > 0 };
+}
+const sizeFits = (post, set) => !post.sizes.length || post.sizes.some(z => set.has(String(z)));
+const sells = (S, post) => { const t = S.types[post.g + '.' + post.type]; return !!t && sizeFits(post, t); };
+async function openPosts(env, notUser, since = 0) {
+  return (await env.DB.prepare("SELECT * FROM wants WHERE status = 'open' AND expires_at > ? AND user_id != ? AND created_at > ? ORDER BY created_at DESC LIMIT 1000")
+    .bind(Date.now(), notUser, since).all()).results;
+}
+// A post as a shop sees it: no account, and not who it is for.
+function shopPost(r) {
+  const p = postOut(r);
+  return { id: p.id, g: p.g, type: p.type, det: p.det, must: p.must, sizes: p.sizes, max: p.max, note: p.note, photo: p.photo, created: p.created };
+}
+// The shop's live pieces that could answer a post (same type, the post's size and top price, no missed must-have), closest first.
+async function shopPieces(env, shop, post) {
+  const rows = (await env.DB.prepare("SELECT rowid AS rid, * FROM items WHERE shop_id = ? AND status = 'live' AND json_extract(data, '$.type') = ? AND json_extract(data, '$.g') = ? ORDER BY created_at DESC LIMIT 300")
+    .bind(shop.id, post.type, post.g).all()).results;
+  const out = [];
+  for (const r of rows) {
+    const d = parse(r.data, {});
+    if (post.sizes.length && !post.sizes.map(String).includes(String(d.size))) continue;
+    if (post.max && r.price > post.max) continue;
+    const s = scorePost(post, d.det);
+    if (s) out.push({ r, s });
+  }
+  out.sort((a, b) => b.s.score - a.s.score || b.s.met - a.s.met || b.r.created_at - a.r.created_at);
+  return out;
+}
+
+export async function shopWantRoutes(request, env, url, { currentUser, json, myShop, isPro }) {
+  const p = url.pathname, m = request.method;
+  if (!p.startsWith('/api/shop/wants')) return null;
+  const u = await currentUser(request, env);
+  if (!u) return json({ error: 'Sign in first.' }, 401);
+  const shop = await myShop(env, u);
+  if (!shop) return json({ error: 'Open your shop first.' }, 400);
+  const pro = await isPro(env, shop.id);
+  const now = Date.now();
+  const S = await shopSells(env, shop.id);
+
+  if (p === '/api/shop/wants' && m === 'GET') {
+    if (!pro) {
+      // 24B: a live count for the shop's sizes this week. Nothing about the posts themselves.
+      const rows = await openPosts(env, u.id, now - 7 * DAY);
+      const buyers = new Set(rows.filter(r => { const post = postOut(r); return !S.sizes.size || sizeFits(post, S.sizes); }).map(r => r.user_id));
+      return json({ pro: false, count: buyers.size });
+    }
+    const all = (await openPosts(env, u.id)).map(r => ({ r, post: postOut(r) }));
+    const scope = url.searchParams.get('scope') === 'all' || !S.any ? 'all' : 'mine';
+    const mine = all.filter(x => sells(S, x.post));
+    let list = scope === 'all' ? all : mine;
+    // Demand summary, for the posts on this page: buyers per type, and the wish most of them share.
+    const groups = {};
+    for (const x of list) {
+      const k = x.post.g + '.' + x.post.type;
+      const G = (groups[k] = groups[k] || { g: x.post.g, type: x.post.type, buyers: new Set(), wish: {} });
+      G.buyers.add(x.r.user_id);
+      for (const row of Object.keys(x.post.det)) for (const o of x.post.det[row]) { const w = row + '|' + o; (G.wish[w] = G.wish[w] || new Set()).add(x.r.user_id); }
+    }
+    const demand = Object.values(groups).map(G => {
+      const top = Object.entries(G.wish).map(([w, set]) => [w, set.size]).sort((a, b) => b[1] - a[1])[0];
+      return { g: G.g, type: G.type, n: G.buyers.size, top: top && top[1] > 1 ? { row: top[0].split('|')[0], opt: top[0].split('|')[1], n: top[1] } : null };
+    }).sort((a, b) => b.n - a.n);
+    const type = url.searchParams.get('type') || '';
+    if (type) list = list.filter(x => x.post.g + '.' + x.post.type === type);
+    if (url.searchParams.get('sort') === 'wanted') {
+      const n = Object.fromEntries(demand.map(d => [d.g + '.' + d.type, d.n]));
+      list = list.slice().sort((a, b) => (n[b.post.g + '.' + b.post.type] || 0) - (n[a.post.g + '.' + a.post.type] || 0) || b.r.created_at - a.r.created_at);
+    }
+    const total = list.length;
+    list = list.slice(0, 60);
+    const mineOffers = (await env.DB.prepare('SELECT want_id, item_id FROM want_offers WHERE shop_id = ?').bind(shop.id).all()).results;
+    const posts = [];
+    for (const x of list) {
+      const fits = S.types[x.post.g + '.' + x.post.type] ? (await shopPieces(env, shop, x.post)).length : 0;
+      posts.push({ ...shopPost(x.r), fits, offered: mineOffers.filter(o => o.want_id === x.r.id).map(o => ID_BASE + o.item_id) });
+    }
+    const today = mineOffers.length ? (await env.DB.prepare('SELECT COUNT(*) AS c FROM want_offers WHERE shop_id = ? AND created_at > ?').bind(shop.id, now - DAY).first()).c : 0;
+    return json({ pro: true, scope, typed: S.any, posts, total, demand: demand.slice(0, 6), types: demand.map(d => ({ g: d.g, type: d.type, n: d.n })), left: Math.max(0, OFFERS_A_DAY - today), forMine: mine.length });
+  }
+
+  const one = p.match(/^\/api\/shop\/wants\/(\d+)\/(pieces|have|report)$/);
+  if (!one) return null;
+  if (!pro) return json({ error: 'Looking For is part of Pro.' }, 403);
+  const row = await env.DB.prepare("SELECT * FROM wants WHERE id = ? AND status = 'open' AND expires_at > ?").bind(Number(one[1]), now).first();
+  if (!row) return json({ error: 'That post has been closed.' }, 404);
+  // A shop can't answer a post from its own owner's account.
+  if (row.user_id === u.id) return json({ error: 'That’s your own post.' }, 400);
+  const post = postOut(row);
+
+  if (one[2] === 'pieces' && m === 'GET') {
+    const list = await shopPieces(env, shop, post);
+    const offered = (await env.DB.prepare('SELECT item_id FROM want_offers WHERE want_id = ? AND shop_id = ?').bind(row.id, shop.id).all()).results.map(o => ID_BASE + o.item_id);
+    return json({ post: shopPost(row), offered, pieces: list.slice(0, 40).map(x => ({ id: ID_BASE + x.r.rid, name: x.r.name, price: x.r.price, size: parse(x.r.data, {}).size, img: (parse(x.r.photos, [])[0]) || '', met: x.s.met, of: x.s.of, unknown: x.s.unknown })) });
+  }
+  const body = await request.json().catch(() => ({}));
+  if (one[2] === 'have' && m === 'POST') {
+    const rid = Number(body.item) - ID_BASE;
+    const hit = (await shopPieces(env, shop, post)).find(x => x.r.rid === rid);
+    if (!hit) return json({ error: 'That piece doesn’t fit this post’s size and price, or it’s no longer live.' }, 400);
+    const mine = (await env.DB.prepare('SELECT want_id, item_id, created_at FROM want_offers WHERE shop_id = ? AND (want_id = ? OR created_at > ?)').bind(shop.id, row.id, now - DAY).all()).results;
+    if (mine.some(o => o.want_id === row.id && o.item_id === rid)) return json({ error: 'You’ve already sent this piece.' }, 400);
+    if (mine.filter(o => o.want_id === row.id).length >= OFFERS_A_POST) return json({ error: `You can send ${OFFERS_A_POST} pieces for one post.` }, 400);
+    if (mine.filter(o => o.created_at > now - DAY).length >= OFFERS_A_DAY) return json({ error: `You can answer ${OFFERS_A_DAY} posts a day. Try again tomorrow.` }, 400);
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO want_offers (want_id, item_id, shop_id, created_at) VALUES (?, ?, ?, ?)').bind(row.id, rid, shop.id, now),
+      env.DB.prepare('INSERT OR IGNORE INTO want_told (want_id, item_id, created_at) VALUES (?, ?, ?)').bind(row.id, rid, now),
+    ]);
+    const queue = [];
+    await note(env, row.user_id, {
+      type: 'want', shop: shop.handle, item: ID_BASE + rid, instant: true, queue, url: '/?looking=' + row.id, data: { want: row.id, offer: 1 },
+      text: `@${shop.handle} has a piece for your Looking For (${TYPE_NAMES[post.g][post.type]}${post.who ? ', for ' + post.who : ''}): ${hit.r.name}, KSh ${fmt(hit.r.price)}${hit.s.of ? ` · ${hit.s.met} of ${hit.s.of} wishes` : ''}`,
+    });
+    if (queue.length) await pushLater(env, queue);
+    return json({ ok: true });
+  }
+  if (one[2] === 'report' && m === 'POST') {
+    const why = str(body.why, 300);
+    await env.DB.prepare('INSERT INTO feedback (user_id, email, text, where_, phone, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(u.id, u.email || '', `[Looking For post ${row.id} reported by @${shop.handle}] ${why || 'No reason given'}${post.note ? ' · Note: “' + post.note + '”' : ''}${post.photo ? ' · Photo: ' + post.photo : ''}`, 'looking', '', now).run();
+    return json({ ok: true });
+  }
+  return null;
+}
+
+// 9A: at 7am and 7pm, Pro shops hear about new posts (the last 12 hours) in the types and sizes they sell.
+export async function wantRoundup(env, isPro, now = Date.now()) {
+  const fresh = (await env.DB.prepare("SELECT * FROM wants WHERE status = 'open' AND expires_at > ? AND created_at > ? ORDER BY created_at DESC LIMIT 500").bind(now, now - DAY / 2).all()).results;
+  if (!fresh.length) return 0;
+  const posts = fresh.map(r => ({ r, post: postOut(r) }));
+  const keys = [...new Set(posts.map(x => x.post.g + '.' + x.post.type))];
+  const shops = (await env.DB.prepare(`SELECT DISTINCT s.id, s.owner_id, s.handle FROM items i JOIN shops s ON s.id = i.shop_id
+    WHERE json_extract(i.data, '$.g') || '.' || json_extract(i.data, '$.type') IN (SELECT value FROM json_each(?)) AND json_extract(s.data, '$.deleted') IS NULL LIMIT 300`).bind(JSON.stringify(keys)).all()).results;
+  const queue = [];
+  let told = 0;
+  for (const s of shops) {
+    if (!(await isPro(env, s.id))) continue;
+    const S = await shopSells(env, s.id);
+    const n = posts.filter(x => x.r.user_id !== s.owner_id && sells(S, x.post)).length;
+    if (!n) continue;
+    told++;
+    await note(env, s.owner_id, { type: 'lfshop', instant: true, queue, url: '/?seller=looking', text: `${n} new Looking For ${n === 1 ? 'post fits' : 'posts fit'} what you sell. See what buyers want, and tap “I have this”.` });
+  }
+  if (queue.length) await pushLater(env, queue);
+  return told;
 }
