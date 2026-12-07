@@ -193,7 +193,20 @@ export async function lookingRoutes(request, env, url, { currentUser, json, mySh
       list.push(post);
     }
     const prefs = parse((await env.DB.prepare('SELECT data FROM buyer_prefs WHERE user_id = ?').bind(u.id).first() || {}).data, {});
-    return json({ list, max: MAX_POSTS, people: prefs.people || [], items, shops: await shopsOut(env, [...shopIds], 'id') });
+    // Before the 7 Dec fix, saving a size or search wiped the people list. Bring back anyone who still has posts.
+    const people = prefs.people || [];
+    let fixed = false;
+    for (const r of rows) {
+      const d = parse(r.data, {});
+      if (!d.who || people.length >= MAX_PEOPLE || people.some(x => x.name === d.who)) continue;
+      people.push({ name: d.who, g: r.g === 'm' ? 'm' : 'w', sizes: r.type === 'shoes' || NO_SIZE.includes(r.type) ? [] : (d.sizes || []).slice(0, 8), shoe: r.type === 'shoes' ? (d.sizes || []).slice(0, 4).map(Number).filter(n => n > 0) : [] });
+      fixed = true;
+    }
+    if (fixed) {
+      prefs.people = people;
+      await env.DB.prepare('INSERT INTO buyer_prefs (user_id, data) VALUES (?, ?) ON CONFLICT (user_id) DO UPDATE SET data = excluded.data').bind(u.id, JSON.stringify(prefs)).run();
+    }
+    return json({ list, max: MAX_POSTS, people, items, shops: await shopsOut(env, [...shopIds], 'id') });
   }
 
   if (p === '/api/wants' && m === 'POST') {

@@ -236,7 +236,8 @@ export async function buyerRoutes(request, env, url, { currentUser, json, wait }
     const size = Array.isArray(body.size) ? body.size.slice(0, 12).map(x => (typeof x === 'number' ? x : str(x, 12))) : (typeof body.size === 'number' || typeof body.size === 'string' ? body.size : cur.size || 0);
     const searches = Array.isArray(body.searches) ? body.searches.slice(0, 10).map(s => ({ id: str(s.id, 30), label: str(s.label, 160), on: !!s.on, crit: s.crit && typeof s.crit === 'object' ? { cat: str(s.crit.cat, 20), sub: str(s.crit.sub, 30), size: s.crit.size, maxPrice: Math.round(Number(s.crit.maxPrice) || 0), area: str(s.crit.area, 60), query: str(s.crit.query, 60) } : null })) : cur.searches || [];
     const mute = body.mute && typeof body.mute === 'object' ? Object.fromEntries(Object.entries(body.mute).filter(([k, v]) => v && k.length < 80).slice(0, 100)) : cur.mute || {};
-    const data = { size, searches, mute, quiet: body.quiet !== undefined ? !!body.quiet : !!cur.quiet };
+    // Keep everything else saved here (e.g. the people they shop for, from Looking For).
+    const data = { ...cur, size, searches, mute, quiet: body.quiet !== undefined ? !!body.quiet : !!cur.quiet };
     await env.DB.prepare('INSERT INTO buyer_prefs (user_id, data) VALUES (?, ?) ON CONFLICT (user_id) DO UPDATE SET data = excluded.data').bind(u.id, JSON.stringify(data)).run();
     return json({ ok: true });
   }
