@@ -167,6 +167,18 @@ with sync_playwright() as p:
     r = B('/api/wants/people', 'PUT', {'people': [{'name': 'Mum', 'g': 'w', 'sizes': [14]}, {'name': 'Otieno', 'g': 'm', 'sizes': ['L']}, {'name': '', 'g': 'w'}]})
     ok(r['status'] == 200 and [x['name'] for x in B('/api/wants')['people']] == ['Mum', 'Otieno'], 'people are saved with their sizes')
     ok(B('/api/buyer')['prefs'].get('people') and True, 'next to the buyer’s other settings')
+    # 5 posts for me, and 5 for each person (Liz, 7 Dec 2026)
+    ok(B('/api/wants', 'POST', dict(post, who='Stranger'))['status'] == 400, 'a post can only be for me or a saved person')
+    rs = [B('/api/wants', 'POST', dict(post, who='Mum', type='dress', det={})) for k in range(6)]
+    ok([r['status'] for r in rs] == [200] * 5 + [400] and 'for Mum' in rs[5]['error'], 'Mum has her own 5 posts: %s' % rs[5].get('error'))
+    ok(B('/api/wants', 'POST', dict(post, who='Otieno', g='m', type='jeans', det={}, sizes=['L']))['status'] == 200, 'and so does Otieno')
+    r1 = B('/api/wants', 'POST', dict(post, type='skirt', det={})); r2 = B('/api/wants', 'POST', dict(post, type='skirt', det={}))
+    ok(r1['status'] == 200 and r2['status'] == 400, 'my own 5 are counted on their own')
+    B('/api/wants/%d' % r1['id'], 'PATCH', dict(post, who='Otieno'))
+    ok([x for x in B('/api/wants')['list'] if x['id'] == r1['id']][0]['who'] == '', 'a changed post stays with its person')
+    B('/api/wants/people', 'PUT', {'people': [{'name': 'Otieno', 'g': 'm', 'sizes': ['L']}]})
+    L = B('/api/wants')['list']
+    ok(not [x for x in L if x['who'] == 'Mum'] and len([x for x in L if x['who'] == 'Otieno']) == 1 and len([x for x in L if not x['who']]) == 5, 'removing a person removes their posts, and nobody else’s')
     ok(B('/api/wants/%d' % wid, 'DELETE')['status'] == 200 and wid not in [x['id'] for x in B('/api/wants')['list']], 'a post can be removed')
     ok(sql('SELECT COUNT(*) AS c FROM want_told WHERE want_id = %d' % wid)[0]['c'] == 0, 'with its records')
     b.close()

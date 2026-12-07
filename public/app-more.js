@@ -1,4 +1,4 @@
-/*v:f5ef233a21*/
+/*v:698eb36385*/
 sellerOrders=function sellerOrders(){if(REAL&&!ORD.sell&&!ORD.sBusy&&MY){ORD.sBusy=true;setTimeout(function(){loadSellerOrders().then(function(){ORD.sBusy=false;});},0);}
  var h='<main class="wrap stack" style="margin-top:6px"><h1 class="h1">Orders</h1><p class="small muted" style="margin:0">Each step updates your buyer’s order page by itself. To message them, use Tell the buyer: it sends from your own WhatsApp or Instagram, so Kabati never messages your buyers.</p>';
  if(!S.asHelper)h+='<div class="row"><button class="pill dark" data-a="rqNew">＋ New payment request</button><button class="pill sm" data-a="paySet">Delivery & payment settings</button></div>';
@@ -369,24 +369,29 @@ plaStep=function plaStep(r){var c=r.step.who==='kabati'?'#B4532A':r.step.who==='
  return '<span class="small" style="font-weight:800;color:'+c+'">'+(r.step.who==='kabati'?'🟠 ':r.step.who==='seller'?'⏳ ':'✅ ')+esc(r.step.t)+'</span>'+(r.step.who?'<span class="tiny muted"> · '+esc(ago(since))+'</span>':'');};
 lookingView=function lookingView(){
  var head='<div><h1 class="h1">Looking for</h1><p class="small muted" style="margin:4px 0 0;line-height:1.6">Can’t find it? Say what you want. Kabati checks every new piece and tells you when one fits. Free.</p></div>';
- if(!ME.user)return '<main class="wrap stack" style="margin-top:6px;gap:14px">'+head+'<div class="card stack" style="gap:10px"><p class="small" style="margin:0;line-height:1.6">Pick the type, the details from simple drawings, your size and your top price. You can have up to 5 posts and change them any time.</p><button class="pill dark" data-a="signInOpen">Sign in to post</button></div></main>';
+ if(!ME.user)return '<main class="wrap stack" style="margin-top:6px;gap:14px">'+head+'<div class="card stack" style="gap:10px"><p class="small" style="margin:0;line-height:1.6">Pick the type, the details from simple drawings, your size and your top price. You can have up to 5 posts, and 5 more for each person you shop for. Change them any time.</p><button class="pill dark" data-a="signInOpen">Sign in to post</button></div></main>';
  if(!LFD)return '<main class="wrap" style="padding:40px 0;text-align:center"><p class="small muted">Loading…</p></main>';
  if(LF.form)return lfFormView();
  if(LF.view)return lfMatchesView();
  var h='<main class="wrap stack" style="margin-top:6px;gap:14px">'+head;
  if(LF.posts===null)return h+'<p class="small muted" style="margin:0">Loading your posts…</p></main>';
  if(LF.err)h+='<div class="card stack" style="gap:8px"><p class="small" style="margin:0">Couldn’t load your posts. Check your internet and try again.</p><button class="pill sm" style="align-self:flex-start" data-a="lfRetry">Try again</button></div>';
- h+=LF.posts.map(function(p){return lfPostCard(p);}).join('');
- var full=LF.posts.length>=LF.max;
- h+='<button class="pill dark" style="min-height:54px;font-size:16px'+(full?';opacity:.5':'')+'" data-a="lfNew">＋ New Looking For post</button><p class="tiny muted" style="margin:-6px 0 0;text-align:center">'+LF.posts.length+' of '+LF.max+' posts'+(full?'. Change one, or tap “Found it” to make room.':'')+'</p>';
+ if(LF.tab&&!LF.people.some(function(p){return p.name===LF.tab;}))LF.tab='';
+ // One page for me and one for each person I shop for: 5 posts each.
+ h+='<div><span class="lbl">Shopping for</span><div class="row" style="gap:4px">'+chip(!LF.tab&&!LF.addP,'Me','lfTab','')+LF.people.map(function(p){return chip(LF.tab===p.name&&!LF.addP,p.name,'lfTab',p.name);}).join('')+(LF.people.length<5?chip(!!LF.addP,'+ Add a person','lfPAdd',''):'')+'</div></div>';
+ if(LF.addP)return h+'<div class="card stack" style="gap:10px"><div><label class="lbl" for="lfpn">Their name</label><input id="lfpn" type="text" maxlength="30" data-lfp="name" value="'+esc(LF.addP.name||'')+'" placeholder="e.g. Mum, Otieno"></div><div><span class="lbl">They wear</span><div class="row" style="gap:4px">'+chip(LF.addP.g==='w','Women’s','lfPG','w')+chip(LF.addP.g==='m','Men’s','lfPG','m')+'<span class="pill sm" style="opacity:.45" aria-disabled="true">Kids · later</span></div></div><p class="tiny muted" style="margin:0">You can shop for up to 5 people besides yourself. Each has their own 5 posts. Free.</p><div class="row" style="gap:8px;flex-wrap:nowrap"><button class="pill" data-a="lfPCancel">Cancel</button><button class="pill dark" style="flex:1" data-a="lfPSave">Add</button></div></div></main>';
+ var mine=LF.posts.filter(function(p){return (p.who||'')===LF.tab;});
+ h+=mine.map(function(p){return lfPostCard(p);}).join('');
+ var full=mine.length>=LF.max;
+ h+='<button class="pill dark" style="min-height:54px;font-size:16px'+(full?';opacity:.5':'')+'" data-a="lfNew">＋ New post'+(LF.tab?' for '+esc(LF.tab):'')+'</button><p class="tiny muted" style="margin:-6px 0 0;text-align:center">'+mine.length+' of '+LF.max+' posts'+(LF.tab?' for '+esc(LF.tab):'')+(full?'. Change one, or tap “Found it” to make room.':'')+'</p>';
+ if(LF.tab)h+='<button class="link tiny" style="align-self:center;font-weight:400" data-a="lfPDel" data-v="'+esc(LF.tab)+'">Stop shopping for '+esc(LF.tab)+'</button>';
  return h+'</main>';};
 lfFormView=function lfFormView(){var F=LF.form;var steps=['type','det','size'];var n=steps.indexOf(F.step)+1;
  var h='<main class="wrap stack" style="margin-top:6px;gap:14px"><div><p class="tiny" style="margin:0;font-weight:700;color:var(--rust)">'+(F.id?'Change your post':'New post')+' · step '+n+' of 3</p>';
  if(F.step==='type'){
-  h+='<h1 class="h1">Who and what?</h1></div>';
-  h+='<div><span class="lbl">Who is it for?</span><div class="row" style="gap:4px">'+chip(!F.who&&!F.addP,'Me','lfFWho','')+LF.people.map(function(p){return chip(F.who===p.name&&!F.addP,p.name,'lfFWho',p.name);}).join('')+(LF.people.length<5?chip(!!F.addP,'+ Someone else','lfFWho','+'):'')+'</div>'+(F.addP?'<div style="margin-top:8px"><label class="lbl" for="lfpn">Their name</label><input id="lfpn" type="text" maxlength="30" data-lf="pname" value="'+esc(F.pname||'')+'" placeholder="e.g. Mum, Otieno"><p class="tiny muted" style="margin:4px 0 0">You can shop for up to 5 people besides yourself. Free.</p></div>':'')+'</div>';
+  h+='<h1 class="h1">'+(F.who?'What is '+esc(F.who)+' looking for?':'What are you looking for?')+'</h1></div>';
   h+='<div><span class="lbl">Shopping for</span><div class="row" style="gap:4px">'+chip(F.g==='w','Women','lfFG','w')+chip(F.g==='m','Men','lfFG','m')+'<span class="pill sm" style="opacity:.45" aria-disabled="true">Kids · later</span></div></div>';
-  h+='<div><span class="lbl">What are you looking for?</span><div class="lfg">'+lfTypes(F.g).map(function(t){return lfTile(F.type===t[0],t[1],t[2],'lfFT',t[0]);}).join('')+'</div></div>';
+  h+='<div><span class="lbl">Type</span><div class="lfg">'+lfTypes(F.g).map(function(t){return lfTile(F.type===t[0],t[1],t[2],'lfFT',t[0]);}).join('')+'</div></div>';
   return h+'<button class="pill" data-a="lfFCancel">Cancel</button></main>';}
  var ty=lfType(F.g,F.type);
  if(F.step==='det'){
@@ -394,7 +399,7 @@ lfFormView=function lfFormView(){var F=LF.form;var steps=['type','det','size'];v
   if(F.must.length)h+='<p class="tiny muted" style="margin:0;line-height:1.5">“Must have” hides every piece that misses that wish, or where the shop hasn’t said.</p>';
   return h+'<div class="row" style="gap:10px;flex-wrap:nowrap"><button class="pill" data-a="lfFStep" data-v="type">← Back</button><button class="pill" style="flex:1;min-height:50px;border:none;background:var(--rust);color:#fff" data-a="lfFStep" data-v="size">Next: size and price →</button></div></main>';}
  h+='<h1 class="h1">Size and price</h1><p class="small muted" style="margin:4px 0 0">'+esc(ty[1])+(lfDetText(F.g,F.type,F.det,true)?' · '+esc(lfDetText(F.g,F.type,F.det,true)):'')+'</p></div>';
- if(LF_NOSIZE.indexOf(F.type)<0)h+='<div><span class="lbl">'+(F.type==='shoes'?'Shoe size (EU)':'Size')+' · tap all that fit</span><div class="row" style="gap:4px">'+lfSizeList(F).map(function(z){return chip(F.sizes.indexOf(z)>-1,String(z),'lfFSize',z);}).join('')+'</div></div>';
+ if(LF_NOSIZE.indexOf(F.type)<0)h+='<div><span class="lbl">'+(F.type==='shoes'?'Shoe size (EU · UK)':'Size')+' · tap all that fit</span><div class="row" style="gap:4px">'+lfSizeList(F).map(function(z){return chip(F.sizes.indexOf(z)>-1,F.type==='shoes'?lfShoe(z):String(z),'lfFSize',z);}).join('')+'</div></div>';
  h+='<div><span class="lbl">Top price (KSh)</span><div class="row" style="gap:4px">'+chip(!F.max,'Any price','lfFMax',0)+LF_PRICES.map(function(v){return chip(F.max===v,fmt(v),'lfFMax',v);}).join('')+'</div><div class="row" style="margin-top:8px;flex-wrap:nowrap"><label class="tiny muted" for="lfmx" style="white-space:nowrap">Other price</label><input id="lfmx" type="text" inputmode="numeric" data-lf="max" value="'+(F.max&&LF_PRICES.indexOf(F.max)<0?F.max:'')+'" placeholder="e.g. 1200" style="max-width:120px"></div></div>';
  h+='<div><label class="lbl" for="lfnt">A note (optional)</label><textarea id="lfnt" rows="2" maxlength="200" data-lf="note" placeholder="e.g. For a wedding in January">'+esc(F.note||'')+'</textarea></div>';
  h+='<div><span class="lbl">A photo (optional)</span>'+(F.photo?'<div class="row" style="gap:10px;flex-wrap:nowrap;align-items:center"><img src="'+esc(F.photo)+'" alt="" style="width:56px;height:70px;object-fit:cover;border-radius:8px"><button class="link tiny" data-a="lfFNoPhoto">Remove photo</button></div>':'<label class="pill sm" style="cursor:pointer">'+(F.upBusy?'Uploading…':'Add a photo')+'<input type="file" accept="image/*" data-lff="1" style="position:absolute;width:1px;height:1px;opacity:0"></label>')+'<p class="tiny muted" style="margin:6px 0 0">Shops will see this photo. A screenshot is fine.</p></div>';
@@ -408,7 +413,7 @@ lfMatchesView=function lfMatchesView(){var V=LF.view,p=V.post;var ty=lfType(p.g,
  if(!L.length)return h+'<div class="card"><p class="small" style="margin:0;line-height:1.6">Nothing fits right now. We check every new piece and tell you when one does.</p></div><button class="pill" data-a="lfEdit" data-v="'+p.id+'">Change this post</button></main>';
  h+='<p class="tiny muted" style="margin:0">'+(V.n>L.length?'The closest '+L.length+' of '+V.n+' pieces':L.length+(L.length===1?' piece':' pieces'))+', closest first.</p>';
  h+=L.map(function(o,j){var x=o.x,s=o.s;var tag=!s.of?'':(s.met===s.of?'Every wish ✓':s.met+' of '+s.of+' wishes')+(s.unknown?' · '+s.unknown+' not known yet':'');
-  return '<button class="card row" style="width:100%;text-align:left;flex-wrap:nowrap;gap:12px;align-items:center;color:var(--ink)'+(s.close?';border:2px solid var(--ink)':'')+'" data-a="lfSee" data-v="'+x.id+'">'+lfThumb(x,56)+'<span style="flex:1;min-width:0"><strong style="display:block;font-size:15px">'+esc(x.name)+'</strong><span class="small" style="display:block">KSh '+fmt(x.price)+(x.size?' · size '+esc(x.size):'')+'</span><span class="tiny muted" style="display:block">'+esc((SHOPS[x.shop]||{}).handle||'')+'</span>'+(tag?'<span class="tiny" style="display:inline-block;margin-top:4px;border-radius:999px;padding:2px 9px;font-weight:700;background:'+(s.close?'var(--mustard)':'var(--sand)')+'">'+tag+'</span>':'')+'</span><span style="font-weight:700">›</span></button>';}).join('');
+  return '<button class="card row" style="width:100%;text-align:left;flex-wrap:nowrap;gap:12px;align-items:center;color:var(--ink)'+(s.close?';border:2px solid var(--ink)':'')+'" data-a="lfSee" data-v="'+x.id+'">'+lfThumb(x,56)+'<span style="flex:1;min-width:0"><strong style="display:block;font-size:15px">'+esc(x.name)+'</strong><span class="small" style="display:block">KSh '+fmt(x.price)+(x.size?' · '+(x.type==='shoes'?esc(lfShoe(x.size,true)):'size '+esc(x.size)):'')+'</span><span class="tiny muted" style="display:block">'+esc((SHOPS[x.shop]||{}).handle||'')+'</span>'+(tag?'<span class="tiny" style="display:inline-block;margin-top:4px;border-radius:999px;padding:2px 9px;font-weight:700;background:'+(s.close?'var(--mustard)':'var(--sand)')+'">'+tag+'</span>':'')+'</span><span style="font-weight:700">›</span></button>';}).join('');
  return h+'</main>';};
 lfPostCard=function lfPostCard(p){var ty=lfType(p.g,p.type)||['','Piece',0];var wish=lfDetText(p.g,p.type,p.det,true);
  var h='<article class="card stack" style="gap:10px"><div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:12px"><span style="flex-shrink:0;background:var(--sand);border-radius:12px;padding:6px 8px;display:block">'+lfSvg(ty[2],40)+'</span><div style="flex:1;min-width:0"><p class="serif" style="margin:0;font-weight:800;font-size:18px">'+esc(ty[1])+' <span class="tiny muted" style="font-family:inherit;font-weight:400">· '+(p.g==='m'?'Men':'Women')+'</span></p>'+(wish?'<p class="small" style="margin:2px 0 0;line-height:1.5">'+esc(wish)+'</p>':'')+'<p class="tiny muted" style="margin:3px 0 0">'+esc(lfPostLine(p))+'</p>'+(p.note?'<p class="tiny muted" style="margin:3px 0 0;font-style:italic">“'+esc(p.note)+'”</p>':'')+'</div>'+(p.photo?'<img src="'+esc(p.photo)+'?v=m" alt="Your photo" style="width:44px;height:55px;object-fit:cover;border-radius:8px;flex-shrink:0">':'')+'</div>';
@@ -459,12 +464,19 @@ lfHandlers=function lfHandlers(){
  var as=A.addSame;A.addSame=function(){var F=S.addF,p=F.list[F.i-1],k=F.list[F.i];as();if(p&&k){k.g=p.g;k.type=p.type;k.det=lfCopy(p.det);render();}};
  // buyers
  A.lfRetry=function(){LF.posts=null;LF.err=false;lfLoad();render();};
- A.lfNew=function(){if(LF.posts&&LF.posts.length>=LF.max){say('You can have '+LF.max+' posts. Change one, or tap “Found it” to make room.');return;}LF.form=lfNewForm();render();window.scrollTo(0,0);};
+ A.lfNew=function(){var who=LF.tab||'';if(LF.posts&&LF.posts.filter(function(p){return (p.who||'')===who;}).length>=LF.max){say('You can have '+LF.max+' posts'+(who?' for '+who:'')+'. Change one, or tap “Found it” to make room.');return;}LF.form=lfNewForm();render();window.scrollTo(0,0);};
+ A.lfTab=function(v){LF.tab=v||'';LF.addP=null;render();};
+ A.lfPAdd=function(){LF.addP={name:'',g:'w'};render();var el=document.getElementById('lfpn');if(el)el.focus();};
+ A.lfPG=function(v){if(LF.addP){LF.addP.g=v;render();}};
+ A.lfPCancel=function(){LF.addP=null;render();};
+ A.lfPSave=function(){var P=LF.addP;if(!P||P.busy)return;var name=String(P.name||'').trim().slice(0,30);if(!name){say('Type their name first.');return;}if(/^me$/i.test(name)||LF.people.some(function(x){return x.name.toLowerCase()===name.toLowerCase();})){say('You already have that name. Choose another.');return;}
+  P.busy=true;api('/api/wants/people',{method:'PUT',body:{people:LF.people.concat([{name:name,g:P.g,sizes:[]}])}}).then(function(d){LF.people=d.people||[];LF.addP=null;LF.tab=name;render();say('Added. '+name+' has their own 5 posts.');}).catch(function(e){P.busy=false;say(e.message);});};
+ A.lfPDel=function(v){var n=(LF.posts||[]).filter(function(p){return p.who===v;}).length;if(LF.pdAsk!==v){LF.pdAsk=v;say('Tap again to stop shopping for '+v+(n?'. Their '+n+(n===1?' post':' posts')+' will be removed.':'.'));return;}LF.pdAsk=null;
+  api('/api/wants/people',{method:'PUT',body:{people:LF.people.filter(function(x){return x.name!==v;})}}).then(function(){LF.tab='';lfRefresh('Removed.');}).catch(function(e){say(e.message);});};
  A.lfEdit=function(v){var p=(LF.posts||[]).filter(function(x){return x.id===Number(v);})[0];if(!p)return;LF.view=null;LF.form=lfNewForm(p);render();window.scrollTo(0,0);};
  A.lfFCancel=function(){LF.form=null;render();window.scrollTo(0,0);};
- A.lfFWho=function(v){var F=LF.form;if(v==='+'){F.addP=true;F.who='';render();var el=document.getElementById('lfpn');if(el)el.focus();return;}F.addP=false;F.who=v;var p=LF.people.filter(function(x){return x.name===v;})[0];var g=v?(p?p.g:F.g):(isMen()?'m':'w');if(g!==F.g){F.g=g;if(F.type&&!lfType(g,F.type)){F.type='';F.det={};F.must=[];}}F.sizes=v?(p&&F.type!=='shoes'?(p.sizes||[]).slice():[]):lfList(prof().size).filter(function(z){return z!==0;});render();};
- A.lfFG=function(v){var F=LF.form;if(F.g===v)return;F.g=v;F.sizes=[];if(F.type&&!lfType(v,F.type)){F.type='';F.det={};F.must=[];}render();};
- A.lfFT=function(v){var F=LF.form;if(F.addP&&!String(F.pname||'').trim()){say('Type their name first.');return;}if(F.type!==v){var shoe=(F.type==='shoes')!==(v==='shoes');F.type=v;F.det={};F.must=[];if(shoe||LF_NOSIZE.indexOf(v)>-1)F.sizes=[];}F.step='det';render();window.scrollTo(0,0);};
+ A.lfFG=function(v){var F=LF.form;if(F.g===v)return;F.g=v;F.sizes=[];var pp=LF.people.filter(function(x){return x.name===F.who;})[0];if(pp&&!F.id){pp.g=v;pp.sizes=[];}if(F.type&&!lfType(v,F.type)){F.type='';F.det={};F.must=[];}render();};
+ A.lfFT=function(v){var F=LF.form;if(F.type!==v){var shoe=(F.type==='shoes')!==(v==='shoes');F.type=v;F.det={};F.must=[];if(shoe||LF_NOSIZE.indexOf(v)>-1)F.sizes=[];}F.step='det';render();window.scrollTo(0,0);};
  A.lfFD=function(v){var F=LF.form;var p=String(v).split('|');lfTog(F.det,p[0],p[1],true);if(!F.det[p[0]])F.must=F.must.filter(function(k){return k!==p[0];});render();};
  A.lfFDMore=function(){LF.form.more=!LF.form.more;render();};
  A.lfFMust=function(v){var F=LF.form;var at=F.must.indexOf(v);if(at>-1)F.must.splice(at,1);else F.must.push(v);render();};
@@ -475,11 +487,10 @@ lfHandlers=function lfHandlers(){
  A.lfFNoPhoto=function(){LF.form.photo='';render();};
  A.lfFSave=function(){var F=LF.form;if(!F||F.saving)return;if(F.upBusy){say('The photo is still uploading.');return;}
   if(LF_NOSIZE.indexOf(F.type)<0&&!F.sizes.length){say('Choose at least one size.');return;}
-  var who=F.addP?String(F.pname||'').trim().slice(0,30):F.who;F.saving=true;render();
+  var who=F.who;F.saving=true;render();
   var body={who:who,g:F.g,type:F.type,det:F.det,must:F.must,sizes:F.sizes,max:F.max,note:String(F.note||'').trim(),photo:F.photo,near:F.near};
   var known=LF.people.filter(function(x){return x.name===who;})[0];var ppl=null;
-  if(who&&!known&&LF.people.length<5)ppl=LF.people.concat([{name:who,g:F.g,sizes:F.type==='shoes'?[]:F.sizes}]);
-  else if(known&&F.type!=='shoes'&&LF_NOSIZE.indexOf(F.type)<0&&!(known.sizes||[]).length){known.g=F.g;known.sizes=F.sizes;ppl=LF.people;}
+  if(known&&F.type!=='shoes'&&LF_NOSIZE.indexOf(F.type)<0&&!(known.sizes||[]).length){known.g=F.g;known.sizes=F.sizes;ppl=LF.people;}
   (ppl?api('/api/wants/people',{method:'PUT',body:{people:ppl}}).catch(function(){}):Promise.resolve()).then(function(){return api(F.id?'/api/wants/'+F.id:'/api/wants',{method:F.id?'PATCH':'POST',body:body});})
    .then(function(){lfRefresh(F.id?'Saved. We’ll tell you when a piece fits.':'Posted. We’ll tell you when a piece fits.');}).catch(function(e){F.saving=false;say(e.message);});};
  A.lfOpen=function(v){var p=(LF.posts||[]).filter(function(x){return x.id===Number(v);})[0]||(LF.view&&LF.view.post);if(!p)return;LF.view={id:p.id,post:p,busy:true,scores:[],n:0};render();window.scrollTo(0,0);
@@ -490,12 +501,12 @@ lfHandlers=function lfHandlers(){
  A.lfRenew=function(v){api('/api/wants/'+v,{method:'PATCH',body:{renew:true}}).then(function(){lfRefresh('Kept for another 30 days.');}).catch(function(e){say(e.message);});};
  A.lfDel=function(v){if(LF.delAsk!==v){LF.delAsk=v;say('Tap Remove again to delete this post.');return;}LF.delAsk=null;api('/api/wants/'+v,{method:'DELETE'}).then(function(){lfRefresh('Post removed.');}).catch(function(e){say(e.message);});};
  // typing in the post form (kept without redrawing the screen)
- document.addEventListener('input',function(e){var el=e.target,k=el&&el.getAttribute&&el.getAttribute('data-lf');if(!k||!LF.form)return;if(k==='max'){var n=Math.round(Number(String(el.value).replace(/[^\d]/g,'')))||0;LF.form.max=Math.min(1000000,n);}else LF.form[k]=el.value;});
+ document.addEventListener('input',function(e){var el=e.target,k=el&&el.getAttribute&&el.getAttribute('data-lf');if(el&&el.getAttribute&&el.getAttribute('data-lfp')&&LF.addP){LF.addP.name=el.value;return;}if(!k||!LF.form)return;if(k==='max'){var n=Math.round(Number(String(el.value).replace(/[^\d]/g,'')))||0;LF.form.max=Math.min(1000000,n);}else LF.form[k]=el.value;});
  document.addEventListener('change',function(e){var el=e.target;if(!el||!el.getAttribute||!el.getAttribute('data-lff')||!LF.form)return;var f=el.files&&el.files[0];el.value='';if(!f)return;var F=LF.form;F.upBusy=true;render();var src=URL.createObjectURL(f);
   uploadSrc(src).then(function(url){F.upBusy=false;F.photo=url;render();}).catch(function(err){F.upBusy=false;render();say(err&&err.message||'The photo didn’t upload. Try again.');});});
 };
 lfSizeRow=function lfSizeRow(k){if(k.cat==='home'||lfNoSize(k))return '';var shoe=k.type==='shoes';var L=shoe?LF_SHOE:SSIZES.concat(['XXL']);
- return '<div><span class="lbl">'+(shoe?'Shoe size (EU)':'Size')+'</span><div class="row" style="gap:4px">'+L.map(function(z){return chip(k.size===z,String(z),'addSize',z);}).join('')+'</div></div>';};
+ return '<div><span class="lbl">'+(shoe?'Shoe size (EU · UK)':'Size')+'</span><div class="row" style="gap:4px">'+L.map(function(z){return chip(k.size===z,shoe?lfShoe(z):String(z),'addSize',z);}).join('')+'</div></div>';};
 lfStockLink=function lfStockLink(k){lfH();if(!REAL||!k.rid||k.cat==='home'||k.cat==='pillow')return '';var ty=k.type&&lfType(k.g,k.type);var t=ty?lfDetText(k.g,k.type,k.det):'';
  return '<button class="link tiny" style="display:block;padding:4px 0 0;font-weight:'+(ty&&t?400:700)+'" data-a="lfKOpen" data-v="'+k.sid+'">'+(ty?esc(ty[1]+(t?' · '+t:''))+' · '+(t?'Change':'+ Add style'):'+ Add style')+'</button>';};
 lfName=function lfName(k){var one=LF_ONE[k.type]||'piece';var r=lfRows(k.g,k.type)[0];var o=r&&k.det&&k.det[r[0]]?lfLabel(k.g,k.type,r[0],k.det[r[0]]):'';
@@ -513,10 +524,10 @@ lfLoad=function lfLoad(){if(LF.busy||!ME.user)return;LF.busy=true;LF.err=false;
  api('/api/wants').then(function(d){LF.busy=false;LF.posts=d.list||[];LF.max=d.max||5;LF.people=d.people||[];fqAdd(d);render();}).catch(function(){LF.busy=false;LF.err=true;LF.posts=LF.posts||[];render();});};
 lfThumb=function lfThumb(x,w){return '<span style="position:relative;display:block;width:'+w+'px;height:'+Math.round(w*1.25)+'px;border-radius:8px;overflow:hidden;background:'+(x.tone||'#D8CDBE')+';flex-shrink:0">'+picOf(x)+'</span>';};
 lfPostLine=function lfPostLine(p){return [lfSizesText(p),p.max?'up to KSh '+fmt(p.max):'any price',p.who?'for '+p.who:''].filter(Boolean).join(' · ');};
-lfSizesText=function lfSizesText(p){if(!p.sizes||!p.sizes.length)return '';return (p.type==='shoes'?'Shoe size ':'Size ')+p.sizes.join(' or ');};
+lfSizesText=function lfSizesText(p){if(!p.sizes||!p.sizes.length)return '';return p.type==='shoes'?'Shoe size '+p.sizes.map(function(z){return lfShoe(z,true);}).join(' or '):'Size '+p.sizes.join(' or ');};
 lfNewForm=function lfNewForm(p){var me=prof();var mine=lfList(me.size).filter(function(z){return z!==0;});
  return p?{id:p.id,step:'det',who:p.who||'',g:p.g,type:p.type,det:lfCopy(p.det),must:(p.must||[]).slice(),sizes:(p.sizes||[]).slice(),max:p.max||0,note:p.note||'',photo:p.photo||'',near:!!p.near,more:LF_EXTRA.some(function(r){return p.det&&p.det[r[0]];})}
-  :{step:'type',who:'',g:isMen()?'m':'w',type:'',det:{},must:[],sizes:mine,max:0,note:'',photo:'',near:false,more:false};};
+  :(function(){var who=LF.tab||'';var pp=LF.people.filter(function(x){return x.name===who;})[0];return {step:'type',who:who,g:pp?pp.g:(isMen()?'m':'w'),type:'',det:{},must:[],sizes:pp?(pp.sizes||[]).slice():mine,max:0,note:'',photo:'',near:false,more:false};})();};
 lfRefresh=function lfRefresh(msg){LF.posts=null;LF.form=null;LF.view=null;lfLoad();if(msg)say(msg);else render();window.scrollTo(0,0);};
 lfSizeList=function lfSizeList(F){return F.type==='shoes'?LF_SHOE:(F.g==='m'?MSIZES:SSIZES.concat(['XXL']));};
 lfSvg=function lfSvg(id,w){var d=LFD&&LFD.draw[id];if(!d)return '';return '<svg width="'+w+'" height="'+Math.round(w*d[0]/100)+'" viewBox="0 0 100 '+d[0]+'" fill="none" stroke="#1A1410" stroke-width="2" stroke-linejoin="round" aria-hidden="true">'+d[1]+'</svg>';};

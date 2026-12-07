@@ -198,7 +198,13 @@ export async function lookingRoutes(request, env, url, { currentUser, json, mySh
   if (p === '/api/wants' && m === 'POST') {
     const c = cleanPost(body, u.id);
     if (c.error) return json({ error: c.error }, 400);
-    if ((await mine()).length >= MAX_POSTS) return json({ error: `You can have ${MAX_POSTS} Looking For posts. Change one, or tap “Found it” on one you no longer need.` }, 400);
+    // 5 posts for the buyer, and 5 for each person they shop for (Liz, 7 Dec 2026).
+    const who = c.data.who;
+    if (who) {
+      const prefs = parse((await env.DB.prepare('SELECT data FROM buyer_prefs WHERE user_id = ?').bind(u.id).first() || {}).data, {});
+      if (!(prefs.people || []).some(x => x.name === who)) return json({ error: 'Add this person first.' }, 400);
+    }
+    if ((await mine()).filter(r => (parse(r.data, {}).who || '') === who).length >= MAX_POSTS) return json({ error: `You can have ${MAX_POSTS} Looking For posts${who ? ' for ' + who : ''}. Change one, or tap “Found it” on one you no longer need.` }, 400);
     const r = await env.DB.prepare("INSERT INTO wants (user_id, g, type, data, status, created_at, updated_at, expires_at) VALUES (?, ?, ?, ?, 'open', ?, ?, ?)")
       .bind(u.id, c.g, c.type, JSON.stringify(c.data), now, now, now + POST_DAYS * DAY).run();
     return json({ ok: true, id: r.meta.last_row_id });
@@ -207,12 +213,21 @@ export async function lookingRoutes(request, env, url, { currentUser, json, mySh
   // The people a buyer shops for (free, up to 5 besides themselves): a name, Women/Men and their sizes.
   if (p === '/api/wants/people' && m === 'PUT') {
     const people = (Array.isArray(body.people) ? body.people : []).slice(0, MAX_PEOPLE).map(x => ({
-      name: str(x && x.name, 30), g: x && x.g === 'm' ? 'm' : 'w',
+      name: str(x && x.name, 30), g: x && x.g === 'm' ? 'm' : 'w', // (names are unique: see the filter below)
       sizes: (Array.isArray(x && x.sizes) ? x.sizes : []).slice(0, 8).map(z => (typeof z === 'number' ? z : str(z, 6))).filter(Boolean),
       shoe: (Array.isArray(x && x.shoe) ? x.shoe : []).slice(0, 4).map(Number).filter(n => n > 0),
-    })).filter(x => x.name);
+    })).filter((x, i, all) => x.name && all.findIndex(y => y.name === x.name) === i);
     if (Array.isArray(body.people) && body.people.length > MAX_PEOPLE) return json({ error: `You can shop for ${MAX_PEOPLE} people besides yourself.` }, 400);
     const prefs = parse((await env.DB.prepare('SELECT data FROM buyer_prefs WHERE user_id = ?').bind(u.id).first() || {}).data, {});
+    // A person who is removed takes their Looking For posts with them.
+    const names = people.map(x => x.name);
+    const gone = (prefs.people || []).map(x => x.name).filter(n => !names.includes(n));
+    if (gone.length) {
+      for (const r of await mine()) {
+        if (!gone.includes(parse(r.data, {}).who || '')) continue;
+        await env.DB.batch([env.DB.prepare('DELETE FROM wants WHERE id = ?').bind(r.id), env.DB.prepare('DELETE FROM want_told WHERE want_id = ?').bind(r.id)]);
+      }
+    }
     prefs.people = people;
     await env.DB.prepare('INSERT INTO buyer_prefs (user_id, data) VALUES (?, ?) ON CONFLICT (user_id) DO UPDATE SET data = excluded.data').bind(u.id, JSON.stringify(prefs)).run();
     return json({ ok: true, people });
@@ -246,6 +261,7 @@ export async function lookingRoutes(request, env, url, { currentUser, json, mySh
     }
     const c = cleanPost(body, u.id);
     if (c.error) return json({ error: c.error }, 400);
+    c.data.who = parse(row.data, {}).who || ''; // a post stays with the person it was made for
     // An edited post starts its 30 days again, and may be told again about pieces it now fits.
     await env.DB.batch([
       env.DB.prepare('UPDATE wants SET g = ?, type = ?, data = ?, updated_at = ?, expires_at = ? WHERE id = ?').bind(c.g, c.type, JSON.stringify(c.data), now, now + POST_DAYS * DAY, row.id),

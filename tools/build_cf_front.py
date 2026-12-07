@@ -549,13 +549,15 @@ rep("""<button class="pill" style="width:100%'+(hasPlus()?'':';opacity:.6')+'" d
 rep("""<button data-a="openPlus" style="display:flex;width:100%;""", """<button data-a="openPlus" style="display:'+(REAL?'none':'flex')+';width:100%;""")
 rep("""<div class="row" style="gap:6px;align-items:center"><span class="small" style="width:56px">Buyer</span>""", """<div class="row" style="gap:6px;align-items:center'+(REAL?';display:none':'')+'"><span class="small" style="width:56px">Buyer</span>""")
 rep("wl.length+' of 3 on Free'", "wl.length+' of 3'+(REAL?'':' on Free')")
-rep("Math.min(S.searches.length,3)+' of 3 on Free'", "Math.min(S.searches.length,3)+' of 3'+(REAL?'':' on Free')")
+rep("Math.min(S.searches.length,3)+' of 3 on Free'", "(REAL?S.searches.length+' of 10':Math.min(S.searches.length,3)+' of 3 on Free')")
+# Saved searches: 10 for every buyer (Liz, 7 Dec 2026).
+rep("if(!hasPlus()&&S.searches.length>=3){if(REAL){say('You can have 3 saved searches. Delete one to add another.');return;}", "if(!hasPlus()&&S.searches.length>=(REAL?10:3)){if(REAL){say('You can have 10 saved searches. Delete one to add another.');return;}")
 # Types: the piece's own type when the seller picked one; jeans are their own type (13A).
 rep("function kind(i){var n=(i.name||'').toLowerCase();", "function kind(i){if(i.type)return i.type;var n=(i.name||'').toLowerCase();")
 rep("if(/jean|trouser|chino|pant/.test(n))return 'trousers';", "if(REAL&&/jean/.test(n))return 'jeans';if(/jean|trouser|chino|pant/.test(n))return 'trousers';")
 rep("['trousers','Trousers & jeans'],", "['trousers',REAL?'Trousers':'Trousers & jeans'],['jeans','Jeans'],['jumpsuit','Jumpsuits & playsuits'],['twopiece','Two-pieces'],['suit','Suits'],")
 rep("['jacket','Jackets & coats'],", "['jacket','Jackets & coats'],['active','Activewear'],['swim','Swimwear'],['shoes','Shoes'],['local','Local wear'],['sleep','Sleepwear'],['hat','Hats'],['bag','Bags'],['belt','Belts & scarves'],")
-rep("g:typeof it.size==='string'?'m':'w',cond:it.cond", "g:it.g||(typeof it.size==='string'?'m':'w'),type:it.type||'',det:it.det||{},cond:it.cond")
+rep("g:typeof it.size==='string'?'m':'w',cond:it.cond", "g:it.g||(typeof it.size==='string'?'m':'w'),type:it.type||'',det:it.det||{},sizeLabel:it.type==='shoes'&&it.size?lfShoe(it.size,true):undefined,cond:it.cond")
 rep("function realStock(it){return {sid:'r'+it.rid,", "function realStock(it){return {g:it.g||'',type:it.type||'',det:it.det||{},sid:'r'+it.rid,")
 # The add-a-piece form: Women / Men / Home, the type from the drawings, then its details (optional).
 rep("""  h+='<div><span class="lbl">What is it?</span><div class="row" style="gap:4px">'+SCATS.map(function(c){return chip(k.cat===c[0],c[1],'addCat',c[0]);}).join('')+'</div></div>';
